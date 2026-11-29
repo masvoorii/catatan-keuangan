@@ -204,15 +204,16 @@
           <p id="profile-subtitle" class="text-xs text-slate-500">Nov 2026 • Budget Rp1.200.000</p>
         </div>
 
-        <!-- Action Bar: Theme toggle on left, Keluar on desktop, Sandwich Menu at far right -->
+<!-- Action Bar: Theme toggle on left, Keluar on desktop, Sandwich Menu at far right -->
         <div class="flex items-center gap-1.5">
-          <button id="theme-toggle" type="button" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs" title="Ganti Tema">
+          <button id="theme-toggle" type="button" class="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-xs" title="Ganti Tema">
             <span class="theme-icon-dark hidden">☀️</span>
             <span class="theme-icon-light">🌙</span>
           </button>
-          <button type="button" onclick="lockAndLogout()" class="hidden md:inline-flex px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Keluar</button>
+          <button type="button" onclick="lockAndLogout()" class="hidden md:inline-flex h-9 px-3 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Keluar</button>
           <details id="mobile-menu" class="relative">
-            <summary class="list-none cursor-pointer p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold select-none" title="Menu Lainnya">☰</summary>
+            <summary class="list-none cursor-pointer h-9 w-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold select-none" title="Menu Lainnya">☰</summary>
+            
             <div class="absolute right-0 mt-2 w-48 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-2 flex flex-col gap-1 z-50 text-xs" onclick="if(event.target.closest('button,label')) document.getElementById('mobile-menu').removeAttribute('open')">
               <button type="button" onclick="openNewAccountModal()" class="text-left px-3 py-2 rounded-xl font-semibold text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800">+ Akun</button>
               <button type="button" onclick="openSetPasswordModal()" class="text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Ganti PW</button>
