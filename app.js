@@ -26,7 +26,25 @@ const LEGACY_STORAGE_KEY = 'fachri_keuangan_profiles_v1';
 const STORAGE_PREFIX = 'fachri_keuangan_uid_';
 const THEME_KEY = 'fachri_keuangan_theme';
 const WALLET_COLORS = ['bg-blue-500', 'bg-emerald-500', 'bg-cyan-500', 'bg-pink-500', 'bg-indigo-500', 'bg-amber-500'];
+const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const getToday = () => new Date().toLocaleDateString('en-CA');
+
+function getSuggestedPeriodLabel(currentLabel) {
+  if (currentLabel) {
+    const match = String(currentLabel).trim().match(/^([A-Za-z]+)\s+(\d{4})$/);
+    if (match) {
+      const mIdx = MONTHS_ID.findIndex((m) => m.toLowerCase() === match[1].toLowerCase());
+      const year = parseInt(match[2], 10);
+      if (mIdx !== -1 && !Number.isNaN(year)) {
+        const nextIdx = (mIdx + 1) % 12;
+        const nextYear = mIdx === 11 ? year + 1 : year;
+        return `${MONTHS_ID[nextIdx]} ${nextYear}`;
+      }
+    }
+  }
+  const now = new Date();
+  return `${MONTHS_ID[now.getMonth()]} ${now.getFullYear()}`;
+}
 
 const app = initializeApp(FIREBASE_CONFIG);
 const db = getDatabase(app);
@@ -62,6 +80,7 @@ function createCustomEnvelopes(count = 4, amount = 100000) {
 function getFachriState() {
   return {
     isCanvas: false,
+    periodLabel: 'Nov 2026',
     bluAccountMain: 0,
     activeEnvelopeIndex: 0,
     rolloverBalance: 0,
@@ -77,10 +96,11 @@ function getFachriState() {
   };
 }
 
-function getBlankCanvasState(initialBalance = 0) {
+function getBlankCanvasState(initialBalance = 0, periodLabel = '') {
   const bal = Math.max(0, Math.round(Number(initialBalance) || 0));
   return {
     isCanvas: true,
+    periodLabel: periodLabel || getSuggestedPeriodLabel(''),
     bluAccountMain: 0,
     activeEnvelopeIndex: 0,
     rolloverBalance: 0,
@@ -383,11 +403,13 @@ document.getElementById('wallet-form').addEventListener('submit', function (e) {
     w.balance = balance;
 
     if (syncTx && diff !== 0) {
-      const syncNote = diff < 0
-        ? `Penyesuaian saldo ${name} (-${formatRupiah(Math.abs(diff))})`
-        : `Penambahan saldo ${name} (+${formatRupiah(diff)})`;
+      const isIncome = diff > 0;
+      const syncNote = isIncome
+        ? `Penambahan saldo ${name} (+${formatRupiah(diff)})`
+        : `Penyesuaian saldo ${name} (-${formatRupiah(Math.abs(diff))})`;
       data.transactions.unshift({
         id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        type: isIncome ? 'income' : 'expense',
         accountKey: w.id,
         accountLabel: name,
         envelopeIndex: null,
@@ -517,7 +539,6 @@ document.getElementById('new-account-form').addEventListener('submit', async fun
     const cred = await createUserWithEmailAndPassword(auth, email, pw);
     createdUser = cred.user;
 
-    // Check cloud legacy profiles first, then localStorage fallback, verifying old password hash
     let legacyData = null;
     let legacyCloudKey = null;
     let cloudChecked = false;
@@ -620,6 +641,73 @@ function confirmDeleteAccount() {
   );
 }
 
+// --- Fitur Bulan Baru ---
+function toggleNewMonthModeUI() {
+  const mode = document.querySelector('input[name="new-month-mode"]:checked')?.value || 'same_reset';
+  document.getElementById('new-month-fresh-wrap').classList.toggle('hidden', mode !== 'fresh');
+}
+
+function openNewMonthModal() {
+  if (!ensureUnlocked()) return;
+  const data = getCurrentData();
+  document.getElementById('new-month-label').value = getSuggestedPeriodLabel(data.periodLabel);
+  document.querySelector('input[name="new-month-mode"][value="same_reset"]').checked = true;
+  document.getElementById('new-month-fresh-balance').value = '0';
+  toggleNewMonthModeUI();
+
+  const modal = document.getElementById('new-month-modal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  document.getElementById('new-month-label').focus();
+}
+
+function closeNewMonthModal() {
+  const modal = document.getElementById('new-month-modal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+document.getElementById('new-month-form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  if (!ensureUnlocked()) return;
+  const profile = getActiveProfile();
+  const data = profile.data;
+  const label = document.getElementById('new-month-label').value.trim();
+  const mode = document.querySelector('input[name="new-month-mode"]:checked')?.value || 'same_reset';
+  if (!label) return;
+
+  if (mode === 'fresh') {
+    const startBal = parseRupiahInput(document.getElementById('new-month-fresh-balance').value) || 0;
+    profile.data = getBlankCanvasState(startBal, label);
+  } else if (mode === 'same_rollover') {
+    // Carry over remaining wallet balances, envelope balances, and rollover
+    Object.values(data.accounts).forEach((w) => {
+      w.initial = w.balance;
+    });
+    data.transactions = [];
+    data.periodLabel = label;
+  } else {
+    // same_reset: Reset all wallets and envelopes back to their initial setup
+    Object.values(data.accounts).forEach((w) => {
+      w.balance = w.initial;
+    });
+    data.transactions = [];
+    data.periodLabel = label;
+    if (data.envelopes && data.envelopes.length) {
+      const c = data.envelopes.length;
+      const amt = data.envelopes[0]?.initial || 100000;
+      data.envelopes = createCustomEnvelopes(c, amt);
+      data.activeEnvelopeIndex = 0;
+      data.rolloverBalance = 0;
+    }
+  }
+
+  saveState();
+  closeNewMonthModal();
+  renderAll();
+  showToast(`Periode "${label}" dimulai.`);
+});
+
 function parseRupiahInput(val) {
   const digits = String(val || '').replace(/[^0-9-]/g, '');
   if (!digits || digits === '-') return NaN;
@@ -654,8 +742,7 @@ function formatRupiah(num) {
 function formatDateIndo(dateStr) {
   if (!dateStr) return '-';
   const [y, m, d] = dateStr.split('-');
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1] || m} ${y}`;
+  return `${parseInt(d, 10)} ${MONTHS_ID[parseInt(m, 10) - 1] || m} ${y}`;
 }
 
 function getAccountLabel(accountKey, envelopeWeek, fallbackLabel) {
@@ -732,7 +819,59 @@ function toggleTheme() {
 document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
 document.getElementById('welcome-theme-toggle').addEventListener('click', toggleTheme);
 
-function applyPreset(account, amount, note) {
+// --- Tipe Transaksi (Pengeluaran vs Penghasilan) ---
+function setTxType(type) {
+  const isIncome = type === 'income';
+  document.getElementById('input-type').value = isIncome ? 'income' : 'expense';
+  document.getElementById('form-section-title').textContent = isIncome ? 'Catat Penghasilan' : 'Catat Pengeluaran';
+  document.getElementById('input-account-label').textContent = isIncome ? 'Wallet Tujuan' : 'Wallet / Akun';
+  document.getElementById('input-note').placeholder = isIncome
+    ? 'Gaji bulanan, uang saku, bonus, transfer masuk...'
+    : 'Makan siang, parkir, isi bensin...';
+
+  const submitBtn = document.getElementById('input-submit-btn');
+  submitBtn.textContent = isIncome ? 'Simpan Penghasilan' : 'Simpan Pengeluaran';
+  submitBtn.className = isIncome
+    ? 'w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition'
+    : 'w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition';
+
+  const expTab = document.getElementById('tx-type-expense');
+  const incTab = document.getElementById('tx-type-income');
+  expTab.className = !isIncome
+    ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm transition'
+    : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500 transition';
+  incTab.className = isIncome
+    ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm transition'
+    : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500 transition';
+
+  if (isSessionUnlocked()) {
+    populateAccountSelects(document.getElementById('input-account'), false, !isIncome);
+    renderPresetBar();
+  }
+}
+
+function setEditTxType(type) {
+  const isIncome = type === 'income';
+  document.getElementById('edit-type').value = isIncome ? 'income' : 'expense';
+  const expTab = document.getElementById('edit-type-expense');
+  const incTab = document.getElementById('edit-type-income');
+  expTab.className = !isIncome
+    ? 'py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm transition'
+    : 'py-1.5 rounded-lg text-xs font-semibold text-slate-500 transition';
+  incTab.className = isIncome
+    ? 'py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm transition'
+    : 'py-1.5 rounded-lg text-xs font-semibold text-slate-500 transition';
+
+  if (isSessionUnlocked()) {
+    const selectEl = document.getElementById('edit-account');
+    const prevVal = selectEl.value;
+    populateAccountSelects(selectEl, false, !isIncome);
+    if ([...selectEl.options].some((o) => o.value === prevVal)) selectEl.value = prevVal;
+  }
+}
+
+function applyPreset(account, amount, note, type = 'expense') {
+  setTxType(type);
   document.getElementById('input-account').value = account;
   document.getElementById('input-amount').value = formatDotNumber(amount);
   document.getElementById('input-note').value = note;
@@ -751,11 +890,17 @@ function updateBalance(accountKey, delta, envelopeIndex = null) {
   }
 }
 
+function getTxSignedDelta(tx) {
+  if (tx.isBalanceSync && typeof tx.signedDelta === 'number') return tx.signedDelta;
+  return tx.type === 'income' ? tx.amount : -tx.amount;
+}
+
 document.getElementById('expense-form').addEventListener('submit', function (e) {
   e.preventDefault();
   if (!ensureUnlocked()) return;
 
   const data = getCurrentData();
+  const txType = document.getElementById('input-type').value === 'income' ? 'income' : 'expense';
   const accountKey = document.getElementById('input-account').value;
   const amount = parseRupiahInput(document.getElementById('input-amount').value);
   const date = document.getElementById('input-date').value;
@@ -771,8 +916,11 @@ document.getElementById('expense-form').addEventListener('submit', function (e) 
       ? data.rolloverBalance
       : data.accounts[accountKey]?.balance ?? 0;
 
+  const delta = txType === 'income' ? amount : -amount;
+
   data.transactions.unshift({
     id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    type: txType,
     accountKey,
     accountLabel: getAccountLabel(accountKey, envIdx !== null ? envIdx + 1 : null),
     envelopeIndex: envIdx,
@@ -781,14 +929,16 @@ document.getElementById('expense-form').addEventListener('submit', function (e) 
     note,
   });
 
-  updateBalance(accountKey, -amount, envIdx);
+  updateBalance(accountKey, delta, envIdx);
   saveState();
   renderAll();
 
   document.getElementById('input-amount').value = '';
   document.getElementById('input-note').value = '';
 
-  if (currentBal - amount < 0) {
+  if (txType === 'income') {
+    showToast(`+${formatRupiah(amount)} masuk ke ${getAccountLabel(accountKey)}.`);
+  } else if (currentBal - amount < 0) {
     showToast(`Tercatat (saldo ${getAccountLabel(accountKey)} minus ${formatRupiah(Math.abs(currentBal - amount))}).`, 'warning');
   } else {
     showToast(`${formatRupiah(amount)} dicatat.`);
@@ -867,8 +1017,8 @@ function deleteTransaction(txId) {
   const tx = data.transactions.find((t) => t.id === txId);
   if (!tx) return;
   openConfirmModal('Hapus Transaksi?', `Hapus "${tx.note}" (${formatRupiah(tx.amount)}) dan kembalikan saldonya?`, () => {
-    const restoreDelta = tx.isBalanceSync && typeof tx.signedDelta === 'number' ? -tx.signedDelta : tx.amount;
-    updateBalance(tx.accountKey, restoreDelta, tx.envelopeIndex);
+    const signedDelta = getTxSignedDelta(tx);
+    updateBalance(tx.accountKey, -signedDelta, tx.envelopeIndex);
     data.transactions = data.transactions.filter((t) => t.id !== txId);
     saveState();
     renderAll();
@@ -881,7 +1031,9 @@ function openEditModal(txId) {
   const data = getCurrentData();
   const tx = data.transactions.find((t) => t.id === txId);
   if (!tx) return;
-  populateAccountSelects(document.getElementById('edit-account'), false);
+  const txType = tx.type === 'income' || (tx.isBalanceSync && (tx.signedDelta ?? 0) > 0) ? 'income' : 'expense';
+  setEditTxType(txType);
+  populateAccountSelects(document.getElementById('edit-account'), false, txType === 'expense' || tx.accountKey === 'amplop_aktif');
   document.getElementById('edit-id').value = tx.id;
   document.getElementById('edit-account').value = tx.accountKey;
   document.getElementById('edit-amount').value = formatDotNumber(tx.amount);
@@ -908,6 +1060,7 @@ document.getElementById('edit-form').addEventListener('submit', function (e) {
   if (idx === -1) return;
 
   const oldTx = data.transactions[idx];
+  const newType = document.getElementById('edit-type').value === 'income' ? 'income' : 'expense';
   const newAccountKey = document.getElementById('edit-account').value;
   const newAmount = parseRupiahInput(document.getElementById('edit-amount').value);
   const newDate = document.getElementById('edit-date').value;
@@ -915,14 +1068,17 @@ document.getElementById('edit-form').addEventListener('submit', function (e) {
 
   if (!newAmount || newAmount <= 0 || !newNote) return;
 
-  const oldDelta = oldTx.isBalanceSync && typeof oldTx.signedDelta === 'number' ? oldTx.signedDelta : -oldTx.amount;
+  const oldDelta = getTxSignedDelta(oldTx);
   updateBalance(oldTx.accountKey, -oldDelta, oldTx.envelopeIndex);
+
   const newEnvIndex = newAccountKey === 'amplop_aktif' ? (oldTx.envelopeIndex ?? data.activeEnvelopeIndex) : null;
-  updateBalance(newAccountKey, -newAmount, newEnvIndex);
+  const newDelta = newType === 'income' ? newAmount : -newAmount;
+  updateBalance(newAccountKey, newDelta, newEnvIndex);
 
   // Firebase RTDB rejects objects containing undefined values
   const updatedTx = {
     ...oldTx,
+    type: newType,
     accountKey: newAccountKey,
     accountLabel: getAccountLabel(newAccountKey, newEnvIndex !== null ? newEnvIndex + 1 : null),
     envelopeIndex: newEnvIndex,
@@ -960,7 +1116,6 @@ function importData(event) {
   reader.onload = function (e) {
     try {
       const imported = JSON.parse(e.target.result);
-      // Support both new single-profile backup and legacy multi-profile backup
       const rawProfile = imported?.profiles
         ? Object.values(imported.profiles).find(
             (p) => p.name?.trim().toLowerCase() === currentProfile.name.trim().toLowerCase()
@@ -985,45 +1140,15 @@ function importData(event) {
   reader.readAsText(file);
 }
 
-function confirmResetMonth() {
-  if (!ensureUnlocked()) return;
-  const profile = getActiveProfile();
-  const isFachri = profile.name.trim().toLowerCase() === 'fachri';
-  openConfirmModal(
-    `Reset ${profile.name}?`,
-    isFachri
-      ? 'Semua transaksi akun Fachri dihapus dan saldo kembali ke setup awal.'
-      : `Kosongkan transaksi dan kembalikan saldo awal wallet akun ${profile.name}?`,
-    () => {
-      if (isFachri) {
-        profile.data = getFachriState();
-      } else {
-        Object.values(profile.data.accounts).forEach((w) => {
-          w.balance = w.initial;
-        });
-        profile.data.transactions = [];
-        if (profile.data.envelopes && profile.data.envelopes.length) {
-          const c = profile.data.envelopes.length;
-          const amt = profile.data.envelopes[0]?.initial || 100000;
-          profile.data.envelopes = createCustomEnvelopes(c, amt);
-          profile.data.activeEnvelopeIndex = 0;
-          profile.data.rolloverBalance = 0;
-        }
-      }
-      saveState();
-      renderAll();
-      showToast('Data di-reset.');
-    }
-  );
-}
-
-function populateAccountSelects(selectEl, includeAllOption) {
+function populateAccountSelects(selectEl, includeAllOption, includeEnvelopes = true) {
   const data = getCurrentData();
   const opts = [];
   if (includeAllOption) opts.push('<option value="all">Semua Wallet</option>');
   if (data.envelopes && data.envelopes.length) {
-    const activeEnv = data.envelopes[data.activeEnvelopeIndex] || data.envelopes[0];
-    opts.push(`<option value="amplop_aktif">Amplop Tunai (${activeEnv.name} • ${formatRupiah(activeEnv.balance)})</option>`);
+    if (includeEnvelopes) {
+      const activeEnv = data.envelopes[data.activeEnvelopeIndex] || data.envelopes[0];
+      opts.push(`<option value="amplop_aktif">Amplop Tunai (${activeEnv.name} • ${formatRupiah(activeEnv.balance)})</option>`);
+    }
     opts.push('<option value="rollover">Rollover</option>');
   }
   Object.values(data.accounts).forEach((acc) => {
@@ -1032,40 +1157,58 @@ function populateAccountSelects(selectEl, includeAllOption) {
   selectEl.innerHTML = opts.join('');
 }
 
+function renderPresetBar() {
+  const data = getCurrentData();
+  const isIncome = document.getElementById('input-type').value === 'income';
+  const presetBar = document.getElementById('preset-bar');
+  const firstWalletId = Object.keys(data.accounts)[0] || 'utama';
+
+  if (isIncome) {
+    const gopayOrFirst = data.accounts.gopay ? 'gopay' : firstWalletId;
+    presetBar.innerHTML = `
+      <button type="button" onclick="applyPreset('${gopayOrFirst}', 50000, 'Transfer Masuk', 'income')" class="px-2.5 py-1 rounded-lg text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300">+50rb</button>
+      <button type="button" onclick="applyPreset('${gopayOrFirst}', 100000, 'Pemasukan', 'income')" class="px-2.5 py-1 rounded-lg text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300">+100rb</button>
+      <button type="button" onclick="applyPreset('${gopayOrFirst}', 500000, 'Gaji / Uang Saku', 'income')" class="px-2.5 py-1 rounded-lg text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300">+500rb</button>
+    `;
+    return;
+  }
+
+  if (data.isCanvas) {
+    const presetTarget = data.envelopes.length ? 'amplop_aktif' : firstWalletId;
+    presetBar.innerHTML = `<button type="button" onclick="applyPreset('${presetTarget}', 15000, 'Pengeluaran', 'expense')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">15rb</button>`;
+  } else {
+    presetBar.innerHTML = `
+      <button type="button" onclick="applyPreset('amplop_aktif', 2000, 'Parkir', 'expense')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Parkir 2rb</button>
+      <button type="button" onclick="applyPreset('amplop_aktif', 15000, 'Makan', 'expense')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Makan 15rb</button>
+      <button type="button" onclick="applyPreset('gopay', 35000, 'Pertalite', 'expense')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Bensin 35rb</button>
+      <button type="button" onclick="applyPreset('blu_nongki', 20000, 'Kopi', 'expense')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Kopi 20rb</button>
+      <button type="button" onclick="applyPreset('blu_ngedate', 50000, 'Ngedate', 'expense')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Date 50rb</button>
+    `;
+  }
+}
+
 function renderProfileUI() {
   const profile = getActiveProfile();
   const data = profile.data;
   const walletCount = Object.keys(data.accounts).length;
   const hasEnvelopes = Boolean(data.envelopes && data.envelopes.length);
+  const period = data.periodLabel || 'Nov 2026';
 
   document.getElementById('profile-subtitle').textContent = data.isCanvas
-    ? `Akun: ${profile.name} • ${walletCount} Wallet${hasEnvelopes ? ` • ${data.envelopes.length} Amplop` : ''}`
-    : `${profile.name} • Nov 2026 • Budget Rp1.200.000`;
+    ? `${profile.name} • ${period} • ${walletCount} Wallet${hasEnvelopes ? ` • ${data.envelopes.length} Amplop` : ''}`
+    : `${profile.name} • ${period} • Budget Rp1.200.000`;
 
   if (hasEnvelopes) {
     const totalEnv = data.envelopes.reduce((s, e) => s + (e.initial || 0), 0);
     document.getElementById('envelope-section-title').textContent = `Amplop Tunai (${formatRupiah(totalEnv)})`;
   }
 
-  const presetBar = document.getElementById('preset-bar');
-  if (data.isCanvas) {
-    const firstWalletId = Object.keys(data.accounts)[0] || 'utama';
-    const presetTarget = hasEnvelopes ? 'amplop_aktif' : firstWalletId;
-    presetBar.innerHTML = `<button type="button" onclick="applyPreset('${presetTarget}', 15000, 'Pengeluaran')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">15rb</button>`;
-  } else {
-    presetBar.innerHTML = `
-      <button type="button" onclick="applyPreset('amplop_aktif', 2000, 'Parkir')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Parkir 2rb</button>
-      <button type="button" onclick="applyPreset('amplop_aktif', 15000, 'Makan')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Makan 15rb</button>
-      <button type="button" onclick="applyPreset('gopay', 35000, 'Pertalite')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Bensin 35rb</button>
-      <button type="button" onclick="applyPreset('blu_nongki', 20000, 'Kopi')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Kopi 20rb</button>
-      <button type="button" onclick="applyPreset('blu_ngedate', 50000, 'Ngedate')" class="px-2.5 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Date 50rb</button>
-    `;
-  }
-
-  populateAccountSelects(document.getElementById('input-account'), false);
-  populateAccountSelects(document.getElementById('filter-account'), true);
+  const isIncome = document.getElementById('input-type').value === 'income';
+  renderPresetBar();
+  populateAccountSelects(document.getElementById('input-account'), false, !isIncome);
+  populateAccountSelects(document.getElementById('filter-account'), true, true);
   document.getElementById('envelope-section').classList.toggle('hidden', !hasEnvelopes);
-  document.getElementById('setup-envelopes-btn').classList.toggle('hidden', !data.isCanvas || hasEnvelopes);
+  document.getElementById('setup-envelopes-btn').classList.toggle('hidden', hasEnvelopes);
 }
 
 function renderDashboard() {
@@ -1076,12 +1219,16 @@ function renderDashboard() {
   const totalInitial = walletList.reduce((s, a) => s + a.initial, 0);
   const totalEnvelopes = data.envelopes.reduce((s, e) => s + e.balance, 0);
   const totalAll = totalAccounts + totalEnvelopes + data.rolloverBalance + (data.bluAccountMain || 0);
+
+  const totalIncome = data.transactions
+    .filter((t) => getTxSignedDelta(t) > 0)
+    .reduce((s, t) => s + t.amount, 0);
   const totalSpent = data.transactions
-    .filter((t) => !t.isBalanceSync || (t.signedDelta ?? -t.amount) < 0)
+    .filter((t) => getTxSignedDelta(t) < 0)
     .reduce((s, t) => s + t.amount, 0);
 
   document.getElementById('stat-total-all').textContent = formatRupiah(totalAll);
-  document.getElementById('stat-total-spent').textContent = `Terpakai: ${formatRupiah(totalSpent)}`;
+  document.getElementById('stat-total-spent').textContent = `Masuk: ${formatRupiah(totalIncome)} • Keluar: ${formatRupiah(totalSpent)}`;
 
   if (data.isCanvas) {
     document.getElementById('stat-card2-label').textContent = 'Saldo Awal';
@@ -1115,10 +1262,17 @@ function renderDashboard() {
   document.getElementById('stat-gopay').textContent = formatRupiah(acc.gopay?.balance || 0);
   document.getElementById('stat-gopay-detail').textContent = 'Saldo aktif';
 
-  const activeEnv = data.envelopes[data.activeEnvelopeIndex] || data.envelopes[0];
-  document.getElementById('stat-envelope-label').textContent = `Amplop ${activeEnv.name}`;
-  document.getElementById('stat-envelope').textContent = formatRupiah(activeEnv.balance);
-  document.getElementById('stat-envelope-sub').textContent = `Rollover: ${formatRupiah(data.rolloverBalance)}`;
+  if (data.envelopes.length) {
+    const activeEnv = data.envelopes[data.activeEnvelopeIndex] || data.envelopes[0];
+    document.getElementById('stat-envelope-label').textContent = `Amplop ${activeEnv.name}`;
+    document.getElementById('stat-envelope').textContent = formatRupiah(activeEnv.balance);
+    document.getElementById('stat-envelope-sub').textContent = `Rollover: ${formatRupiah(data.rolloverBalance)}`;
+  } else {
+    const fallbackWallet = acc.dana || walletList[0] || { name: 'Wallet', balance: 0 };
+    document.getElementById('stat-envelope-label').textContent = fallbackWallet.name;
+    document.getElementById('stat-envelope').textContent = formatRupiah(fallbackWallet.balance);
+    document.getElementById('stat-envelope-sub').textContent = 'Saldo aktif';
+  }
 }
 
 function renderEnvelopes() {
@@ -1187,19 +1341,22 @@ function renderAccounts() {
 function renderTransactions() {
   const data = getCurrentData();
   const container = document.getElementById('transactions-container');
+  const filterType = document.getElementById('filter-type').value;
   const filterAcc = document.getElementById('filter-account').value;
   const query = document.getElementById('search-note').value.trim().toLowerCase();
 
   const filtered = data.transactions
     .filter((tx) => {
+      const isIncome = getTxSignedDelta(tx) > 0;
+      const matchType = filterType === 'all' || (filterType === 'income' ? isIncome : !isIncome);
       const matchAcc = filterAcc === 'all' || tx.accountKey === filterAcc;
       const matchQuery = !query || tx.note.toLowerCase().includes(query);
-      return matchAcc && matchQuery;
+      return matchType && matchAcc && matchQuery;
     })
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   if (filtered.length === 0) {
-    container.innerHTML = `<p class="text-center py-8 text-xs text-slate-400">Belum ada catatan pengeluaran.</p>`;
+    container.innerHTML = `<p class="text-center py-8 text-xs text-slate-400">Belum ada catatan transaksi.</p>`;
     return;
   }
 
@@ -1218,11 +1375,11 @@ function renderTransactions() {
         ${filtered
           .map((tx) => {
             const envNum = tx.envelopeIndex !== null ? tx.envelopeIndex + 1 : null;
-            const isPositiveSync = tx.isBalanceSync && (tx.signedDelta ?? 0) > 0;
-            const amtClass = isPositiveSync
+            const isIncome = getTxSignedDelta(tx) > 0;
+            const amtClass = isIncome
               ? 'text-emerald-600 dark:text-emerald-400'
               : 'text-rose-600 dark:text-rose-400';
-            const amtPrefix = isPositiveSync ? '+' : '-';
+            const amtPrefix = isIncome ? '+' : '-';
             return `
               <tr>
                 <td class="py-2.5 px-2 whitespace-nowrap text-slate-500">${formatDateIndo(tx.date)}</td>
@@ -1255,6 +1412,9 @@ function renderAll() {
 Object.assign(window, {
   toggleTheme,
   lockAndLogout,
+  openNewMonthModal,
+  closeNewMonthModal,
+  toggleNewMonthModeUI,
   openNewAccountModal,
   closeNewAccountModal,
   enableWeeklyEnvelopes,
@@ -1267,6 +1427,8 @@ Object.assign(window, {
   openSetPasswordModal,
   closePasswordModal,
   confirmDeleteAccount,
+  setTxType,
+  setEditTxType,
   applyPreset,
   handleNextEnvelope,
   transferRolloverToDate,
@@ -1275,7 +1437,6 @@ Object.assign(window, {
   closeEditModal,
   exportData,
   importData,
-  confirmResetMonth,
   renderTransactions,
 });
 
@@ -1296,6 +1457,7 @@ function attachUserSession(user, preloadedProfile = null) {
   const uname = preloadedProfile?.name || user.displayName || emailToUsername(user.email);
   currentProfile = preloadedProfile || loadCachedProfile(user.uid, uname);
   document.getElementById('input-date').value = getToday();
+  setTxType('expense');
   renderAll();
 
   const userRef = getUserRef(user.uid);
@@ -1317,12 +1479,20 @@ function attachUserSession(user, preloadedProfile = null) {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  ['input-amount', 'edit-amount', 'new-acc-balance', 'env-setup-amount', 'wallet-initial', 'wallet-balance'].forEach(attachAutoDotFormat);
+  [
+    'input-amount',
+    'edit-amount',
+    'new-acc-balance',
+    'env-setup-amount',
+    'wallet-initial',
+    'wallet-balance',
+    'new-month-fresh-balance',
+  ].forEach(attachAutoDotFormat);
   document.getElementById('input-date').value = getToday();
   initTheme();
+  setTxType('expense');
   updateScreenGate();
 
-  // Auto-close mobile sandwich menu on outside tap or Escape
   document.addEventListener('click', (e) => {
     const menu = document.getElementById('mobile-menu');
     if (menu?.open && !menu.contains(e.target)) menu.removeAttribute('open');
