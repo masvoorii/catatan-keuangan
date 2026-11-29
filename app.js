@@ -920,10 +920,9 @@ document.getElementById('edit-form').addEventListener('submit', function (e) {
   const newEnvIndex = newAccountKey === 'amplop_aktif' ? (oldTx.envelopeIndex ?? data.activeEnvelopeIndex) : null;
   updateBalance(newAccountKey, -newAmount, newEnvIndex);
 
-  data.transactions[idx] = {
+  // Firebase RTDB rejects objects containing undefined values
+  const updatedTx = {
     ...oldTx,
-    isBalanceSync: false,
-    signedDelta: undefined,
     accountKey: newAccountKey,
     accountLabel: getAccountLabel(newAccountKey, newEnvIndex !== null ? newEnvIndex + 1 : null),
     envelopeIndex: newEnvIndex,
@@ -931,6 +930,10 @@ document.getElementById('edit-form').addEventListener('submit', function (e) {
     date: newDate,
     note: newNote,
   };
+  delete updatedTx.isBalanceSync;
+  delete updatedTx.signedDelta;
+  data.transactions[idx] = updatedTx;
+
   saveState();
   closeEditModal();
   renderAll();
@@ -1187,11 +1190,13 @@ function renderTransactions() {
   const filterAcc = document.getElementById('filter-account').value;
   const query = document.getElementById('search-note').value.trim().toLowerCase();
 
-  const filtered = data.transactions.filter((tx) => {
-    const matchAcc = filterAcc === 'all' || tx.accountKey === filterAcc;
-    const matchQuery = !query || tx.note.toLowerCase().includes(query);
-    return matchAcc && matchQuery;
-  });
+  const filtered = data.transactions
+    .filter((tx) => {
+      const matchAcc = filterAcc === 'all' || tx.accountKey === filterAcc;
+      const matchQuery = !query || tx.note.toLowerCase().includes(query);
+      return matchAcc && matchQuery;
+    })
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   if (filtered.length === 0) {
     container.innerHTML = `<p class="text-center py-8 text-xs text-slate-400">Belum ada catatan pengeluaran.</p>`;
