@@ -93,6 +93,7 @@ function getFachriState() {
       blu_hp: { id: 'blu_hp', name: 'bluSaving - HP Baru', initial: 100000, balance: 100000, color: 'bg-indigo-500' },
     },
     transactions: [],
+    archives: [],
   };
 }
 
@@ -109,6 +110,7 @@ function getBlankCanvasState(initialBalance = 0, periodLabel = '') {
       utama: { id: 'utama', name: 'Wallet Utama', initial: bal, balance: bal, color: 'bg-blue-500' },
     },
     transactions: [],
+    archives: [],
   };
 }
 
@@ -120,6 +122,11 @@ function normalizeProfile(raw, uid, fallbackName = 'User') {
   delete data.gopayCoins;
   if (!Array.isArray(data.transactions)) data.transactions = [];
   if (!Array.isArray(data.envelopes)) data.envelopes = [];
+  if (!Array.isArray(data.archives)) data.archives = [];
+  data.archives = data.archives.map((arc) => ({
+    ...arc,
+    transactions: Array.isArray(arc?.transactions) ? arc.transactions : [],
+  }));
   if (!data.accounts || !Object.keys(data.accounts).length) {
     data.accounts = {
       utama: { id: 'utama', name: 'Wallet Utama', initial: 0, balance: 0, color: 'bg-blue-500' },
@@ -641,7 +648,7 @@ function confirmDeleteAccount() {
   );
 }
 
-// --- Fitur Bulan Baru ---
+// --- Fitur Bulan Baru + Arsip History Transaksi ---
 function toggleNewMonthModeUI() {
   const mode = document.querySelector('input[name="new-month-mode"]:checked')?.value || 'same_reset';
   document.getElementById('new-month-fresh-wrap').classList.toggle('hidden', mode !== 'fresh');
@@ -667,6 +674,27 @@ function closeNewMonthModal() {
   modal.classList.remove('flex');
 }
 
+function archivePreviousTransactions(data) {
+  if (!Array.isArray(data.transactions) || data.transactions.length === 0) return;
+  if (!Array.isArray(data.archives)) data.archives = [];
+  const oldLabel = (data.periodLabel || 'Periode Sebelumnya').trim();
+  const existingIdx = data.archives.findIndex((a) => a.label.toLowerCase() === oldLabel.toLowerCase());
+  if (existingIdx !== -1) {
+    data.archives[existingIdx].transactions = [
+      ...data.transactions,
+      ...(data.archives[existingIdx].transactions || []),
+    ];
+    data.archives[existingIdx].archivedAt = getToday();
+  } else {
+    data.archives.unshift({
+      id: 'arc_' + Date.now(),
+      label: oldLabel,
+      archivedAt: getToday(),
+      transactions: [...data.transactions],
+    });
+  }
+}
+
 document.getElementById('new-month-form').addEventListener('submit', function (e) {
   e.preventDefault();
   if (!ensureUnlocked()) return;
@@ -676,18 +704,20 @@ document.getElementById('new-month-form').addEventListener('submit', function (e
   const mode = document.querySelector('input[name="new-month-mode"]:checked')?.value || 'same_reset';
   if (!label) return;
 
+  // Save current period's transaction history into archives before clearing active list
+  archivePreviousTransactions(data);
+  const preservedArchives = data.archives || [];
+
   if (mode === 'fresh') {
     const startBal = parseRupiahInput(document.getElementById('new-month-fresh-balance').value) || 0;
-    profile.data = getBlankCanvasState(startBal, label);
+    profile.data = { ...getBlankCanvasState(startBal, label), archives: preservedArchives };
   } else if (mode === 'same_rollover') {
-    // Carry over remaining wallet balances, envelope balances, and rollover
     Object.values(data.accounts).forEach((w) => {
       w.initial = w.balance;
     });
     data.transactions = [];
     data.periodLabel = label;
   } else {
-    // same_reset: Reset all wallets and envelopes back to their initial setup
     Object.values(data.accounts).forEach((w) => {
       w.balance = w.initial;
     });
@@ -704,9 +734,32 @@ document.getElementById('new-month-form').addEventListener('submit', function (e
 
   saveState();
   closeNewMonthModal();
+  const periodSelect = document.getElementById('filter-period');
+  if (periodSelect) periodSelect.value = 'active';
   renderAll();
-  showToast(`Periode "${label}" dimulai.`);
+  showToast(`Periode "${label}" dimulai. Riwayat lama tersimpan di arsip.`);
 });
+
+function deleteCurrentArchive() {
+  if (!ensureUnlocked()) return;
+  const data = getCurrentData();
+  const selectedId = document.getElementById('filter-period').value;
+  if (selectedId === 'active') return;
+  const arc = (data.archives || []).find((a) => a.id === selectedId);
+  if (!arc) return;
+
+  openConfirmModal(
+    `Hapus Arsip "${arc.label}"?`,
+    `Seluruh riwayat transaksi periode "${arc.label}" (${arc.transactions.length} transaksi) akan dihapus permanen.`,
+    () => {
+      data.archives = data.archives.filter((a) => a.id !== selectedId);
+      document.getElementById('filter-period').value = 'active';
+      saveState();
+      renderAll();
+      showToast(`Arsip "${arc.label}" dihapus.`);
+    }
+  );
+}
 
 function parseRupiahInput(val) {
   const digits = String(val || '').replace(/[^0-9-]/g, '');
@@ -930,6 +983,8 @@ document.getElementById('expense-form').addEventListener('submit', function (e) 
   });
 
   updateBalance(accountKey, delta, envIdx);
+  const periodSelect = document.getElementById('filter-period');
+  if (periodSelect) periodSelect.value = 'active';
   saveState();
   renderAll();
 
@@ -1140,6 +1195,20 @@ function importData(event) {
   reader.readAsText(file);
 }
 
+function populatePeriodSelect() {
+  const data = getCurrentData();
+  const selectEl = document.getElementById('filter-period');
+  if (!selectEl) return;
+  const prev = selectEl.value || 'active';
+  const activeLabel = data.periodLabel || 'Periode Aktif';
+  const opts = [`<option value="active">${escapeHtml(activeLabel)} (Aktif)</option>`];
+  (data.archives || []).forEach((arc) => {
+    opts.push(`<option value="${escapeHtml(arc.id)}">${escapeHtml(arc.label)} (${arc.transactions.length})</option>`);
+  });
+  selectEl.innerHTML = opts.join('');
+  selectEl.value = [...selectEl.options].some((o) => o.value === prev) ? prev : 'active';
+}
+
 function populateAccountSelects(selectEl, includeAllOption, includeEnvelopes = true) {
   const data = getCurrentData();
   const opts = [];
@@ -1205,6 +1274,7 @@ function renderProfileUI() {
 
   const isIncome = document.getElementById('input-type').value === 'income';
   renderPresetBar();
+  populatePeriodSelect();
   populateAccountSelects(document.getElementById('input-account'), false, !isIncome);
   populateAccountSelects(document.getElementById('filter-account'), true, true);
   document.getElementById('envelope-section').classList.toggle('hidden', !hasEnvelopes);
@@ -1341,11 +1411,26 @@ function renderAccounts() {
 function renderTransactions() {
   const data = getCurrentData();
   const container = document.getElementById('transactions-container');
+  const periodId = document.getElementById('filter-period')?.value || 'active';
   const filterType = document.getElementById('filter-type').value;
   const filterAcc = document.getElementById('filter-account').value;
   const query = document.getElementById('search-note').value.trim().toLowerCase();
 
-  const filtered = data.transactions
+  const isArchive = periodId !== 'active';
+  const archiveObj = isArchive ? (data.archives || []).find((a) => a.id === periodId) : null;
+  const sourceList = archiveObj ? archiveObj.transactions : data.transactions;
+
+  const banner = document.getElementById('archive-banner');
+  if (archiveObj) {
+    const arcIn = sourceList.filter((t) => getTxSignedDelta(t) > 0).reduce((s, t) => s + t.amount, 0);
+    const arcOut = sourceList.filter((t) => getTxSignedDelta(t) < 0).reduce((s, t) => s + t.amount, 0);
+    document.getElementById('archive-summary').textContent = `Arsip ${archiveObj.label} (Baca Saja) • Masuk: ${formatRupiah(arcIn)} • Keluar: ${formatRupiah(arcOut)}`;
+    banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden');
+  }
+
+  const filtered = sourceList
     .filter((tx) => {
       const isIncome = getTxSignedDelta(tx) > 0;
       const matchType = filterType === 'all' || (filterType === 'income' ? isIncome : !isIncome);
@@ -1368,7 +1453,7 @@ function renderTransactions() {
           <th class="py-2.5 px-2">Catatan</th>
           <th class="py-2.5 px-2">Wallet</th>
           <th class="py-2.5 px-2 text-right">Nominal</th>
-          <th class="py-2.5 px-2 text-right">Aksi</th>
+          ${isArchive ? '' : '<th class="py-2.5 px-2 text-right">Aksi</th>'}
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
@@ -1380,16 +1465,19 @@ function renderTransactions() {
               ? 'text-emerald-600 dark:text-emerald-400'
               : 'text-rose-600 dark:text-rose-400';
             const amtPrefix = isIncome ? '+' : '-';
+            const actionCell = isArchive
+              ? ''
+              : `<td class="py-2.5 px-2 whitespace-nowrap text-right">
+                  <button onclick="openEditModal('${tx.id}')" class="px-1.5 py-1 text-slate-500 hover:text-blue-600" title="Edit">Edit</button>
+                  <button onclick="deleteTransaction('${tx.id}')" class="px-1.5 py-1 text-slate-500 hover:text-rose-600" title="Hapus">Hapus</button>
+                </td>`;
             return `
               <tr>
                 <td class="py-2.5 px-2 whitespace-nowrap text-slate-500">${formatDateIndo(tx.date)}</td>
                 <td class="py-2.5 px-2 font-medium">${escapeHtml(tx.note)}</td>
                 <td class="py-2.5 px-2 whitespace-nowrap text-slate-500">${escapeHtml(getAccountLabel(tx.accountKey, envNum, tx.accountLabel))}</td>
                 <td class="py-2.5 px-2 whitespace-nowrap text-right font-semibold ${amtClass}">${amtPrefix}${formatRupiah(tx.amount)}</td>
-                <td class="py-2.5 px-2 whitespace-nowrap text-right">
-                  <button onclick="openEditModal('${tx.id}')" class="px-1.5 py-1 text-slate-500 hover:text-blue-600" title="Edit">Edit</button>
-                  <button onclick="deleteTransaction('${tx.id}')" class="px-1.5 py-1 text-slate-500 hover:text-rose-600" title="Hapus">Hapus</button>
-                </td>
+                ${actionCell}
               </tr>
             `;
           })
@@ -1415,6 +1503,7 @@ Object.assign(window, {
   openNewMonthModal,
   closeNewMonthModal,
   toggleNewMonthModeUI,
+  deleteCurrentArchive,
   openNewAccountModal,
   closeNewAccountModal,
   enableWeeklyEnvelopes,
