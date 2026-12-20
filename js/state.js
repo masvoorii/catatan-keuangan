@@ -1042,10 +1042,14 @@ export function computeFinancialSummary(data, ratesState) {
 
   let totalAssetsValue = 0;
   let totalAssetsCost = 0;
+  let bluAssetsValue = 0;
   (data.assets || []).forEach((asset) => {
     const val = getAssetValuation(asset, ratesState);
     totalAssetsValue += val.marketValueIdr;
     totalAssetsCost += val.costBasisIdr;
+    if (/blu/i.test(asset.name || '')) {
+      bluAssetsValue += val.marketValueIdr;
+    }
   });
   const totalAssetsPnl = totalAssetsValue - totalAssetsCost;
   const netWorth = totalLiquid + totalAssetsValue;
@@ -1070,6 +1074,7 @@ export function computeFinancialSummary(data, ratesState) {
     totalAssetsValue,
     totalAssetsCost,
     totalAssetsPnl,
+    bluAssetsValue,
     netWorth,
     totalIncome,
     totalExpense,
@@ -1127,14 +1132,88 @@ function findPreferredWallet(accounts, kind, excludeId = '') {
   return null;
 }
 
+export function getHeadlineWalletGroups(data, summary = null) {
+  const wallets = Object.values(data?.accounts || {}).filter(Boolean);
+  const groups = [];
+
+  const bluWallets = wallets.filter((w) => /blu/i.test(w.name || '') || /blu/i.test(w.id || ''));
+  const bluMain = Number(data?.bluAccountMain) || 0;
+  const bluAssetsVal = summary ? (summary.bluAssetsValue || 0) : 0;
+  const hasBluAsset = (data?.assets || []).some((a) => /blu/i.test(a.name || ''));
+
+  if (bluWallets.length >= 2 || (bluWallets.length >= 1 && (bluMain > 0 || hasBluAsset))) {
+    const bluWalletTotal = bluWallets.reduce((s, w) => s + (w.balance || 0), 0) + bluMain;
+    const dotColor = bluWallets[0] ? getWalletColorHex(bluWallets[0].color) : '#06b6d4';
+    groups.push({
+      key: 'group:blu',
+      label: 'Total blu',
+      optionLabel: `Total blu (${bluWallets.length} wallet)`,
+      value: bluWalletTotal,
+      dotColor,
+      count: bluWallets.length,
+    });
+    if (hasBluAsset) {
+      groups.push({
+        key: 'group:blu_all',
+        label: 'Total blu (+ Valas)',
+        optionLabel: `Total blu + bluValas (${bluWallets.length} wallet + valas)`,
+        value: bluWalletTotal + bluAssetsVal,
+        dotColor,
+        count: bluWallets.length,
+      });
+    }
+  }
+
+  const prefixMap = new Map();
+  wallets.forEach((w) => {
+    if (/blu/i.test(w.name || '') || /blu/i.test(w.id || '')) return;
+    const m = String(w.name || '').trim().match(/^([A-Za-z0-9][A-Za-z0-9\s]{1,20}?)\s*[-–:|]\s*.+$/);
+    if (!m) return;
+    const rawPrefix = m[1].trim();
+    const slug = rawPrefix.toLowerCase().replace(/\s+/g, '_');
+    if (!prefixMap.has(slug)) {
+      prefixMap.set(slug, { rawPrefix, wallets: [] });
+    }
+    prefixMap.get(slug).wallets.push(w);
+  });
+
+  prefixMap.forEach((entry, slug) => {
+    if (entry.wallets.length < 2) return;
+    const sum = entry.wallets.reduce((s, w) => s + (w.balance || 0), 0);
+    groups.push({
+      key: `group:prefix:${slug}`,
+      label: `Total ${entry.rawPrefix}`,
+      optionLabel: `Total ${entry.rawPrefix} (${entry.wallets.length} wallet)`,
+      value: sum,
+      dotColor: getWalletColorHex(entry.wallets[0].color),
+      count: entry.wallets.length,
+    });
+  });
+
+  return groups;
+}
+
 export function getDefaultHeadlineConfig(data) {
   const wallets = Object.values(data?.accounts || {});
-  const bluWallet = findPreferredWallet(data?.accounts, 'blu') || wallets[0] || null;
-  const gopayWallet = findPreferredWallet(data?.accounts, 'gopay', bluWallet?.id || '')
-    || wallets.find((w) => w.id !== bluWallet?.id)
-    || null;
+  const groups = getHeadlineWalletGroups(data);
+  const hasBluGroup = groups.some((g) => g.key === 'group:blu');
   const slot0 = 'total_liquid';
-  const slot1 = bluWallet ? `wallet:${bluWallet.id}` : 'total_accounts';
+
+  let slot1;
+  let gopayWallet;
+  if (hasBluGroup) {
+    slot1 = 'group:blu';
+    gopayWallet = findPreferredWallet(data?.accounts, 'gopay')
+      || wallets.find((w) => !/blu/i.test(w.name || '') && !/blu/i.test(w.id || ''))
+      || null;
+  } else {
+    const bluWallet = findPreferredWallet(data?.accounts, 'blu') || wallets[0] || null;
+    slot1 = bluWallet ? `wallet:${bluWallet.id}` : 'total_accounts';
+    gopayWallet = findPreferredWallet(data?.accounts, 'gopay', bluWallet?.id || '')
+      || wallets.find((w) => w.id !== bluWallet?.id)
+      || null;
+  }
+
   const slot2 = gopayWallet
     ? `wallet:${gopayWallet.id}`
     : (data?.envelopes?.length ? 'envelopes_rollover' : 'assets_value');
@@ -1144,6 +1223,7 @@ export function getDefaultHeadlineConfig(data) {
 function isValidHeadlineKey(data, key) {
   if (!key || typeof key !== 'string') return false;
   if (HEADLINE_GLOBAL_METRICS.some((m) => m.key === key)) return true;
+  if (key.startsWith('group:')) return getHeadlineWalletGroups(data).some((g) => g.key === key);
   if (key.startsWith('wallet:')) return Boolean(data?.accounts?.[key.slice(7)]);
   return false;
 }
@@ -1159,6 +1239,17 @@ export function getEffectiveHeadlineConfig(data) {
 }
 
 export function resolveHeadlineMetric(data, summary, key) {
+  if (key?.startsWith('group:')) {
+    const grp = getHeadlineWalletGroups(data, summary).find((g) => g.key === key);
+    if (grp) {
+      return {
+        key,
+        label: grp.label,
+        value: grp.value,
+        dotColor: grp.dotColor,
+      };
+    }
+  }
   if (key?.startsWith('wallet:')) {
     const acc = data?.accounts?.[key.slice(7)];
     if (acc) {
