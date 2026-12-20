@@ -1,49 +1,99 @@
-# Catatan Keuangan v2
+# Catatan Keuangan — Personal Finance & Envelope Budgeting Tracker 💰📊
 
-Aplikasi web pencatat keuangan pribadi & pasangan (**zero-build static ES modules + PWA**), siap langsung di-deploy ke **GitHub Pages** (`https://masvoorii.github.io/catatan-keuangan/`).
+![HTML5](https://img.shields.io/badge/HTML5-PWA%20%26%20Modular-E34F26?style=flat-square&logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-Dark%20%26%20Light%20Mode-1572B6?style=flat-square&logo=css3&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES6%2B%20Modules-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![Firebase](https://img.shields.io/badge/Firebase-Auth%20%26%20Realtime%20DB-FFCA28?style=flat-square&logo=firebase&logoColor=black)
 
-## Fitur Utama
-- **100% Kompatibel Data Lama**: Tetap memakai Firebase Auth & Realtime Database path `masvoorii_pk/users/{uid}`. Data akun lama (termasuk akun pacar) tidak terhapus dan tetap terbaca utuh.
-- **Anti-Minus & Split Pembayaran**: Pengeluaran, transfer, dan beli aset diblokir jika melebihi saldo sumber. Tersedia tombol **Pakai Sisa** dan **Split 2 Sumber** untuk mencatat pembayaran gabungan dalam 1 langkah.
-- **Dompet Fisik & Rollover Fleksibel**: Tambah wallet **Dompet Fisik** sekali klik. Saldo Rollover bisa dipindahkan sebagian/penuh ke wallet mana pun dan tercatat rapi di riwayat mutasi.
-- **Transfer Antar Wallet**: Tidak lagi menggandakan angka Pemasukan & Pengeluaran.
-- **Portofolio Valas & Emas**: Catat kepemilikan seperti **bluValas USD** atau emas (gram), pantau kurs pasar live gratis, dan sesuaikan dengan **Kurs Custom bluValas** agar cocok dengan e-Rate blu by BCA.
-- **Kategori, Grafik & Statistik**: Auto-kategorisasi non-destruktif untuk transaksi lama, grafik donut kategori, bar pengeluaran harian, top 5 pengeluaran terbesar, dan perbandingan antar periode arsip.
-- **Siklus Gajian & Preset Cepat**: Atur tanggal mulai siklus (misal tanggal 24) untuk hitung mundur & rekomendasi batas aman jajan per hari, plus kelola tombol preset pribadi.
-- **Export Excel (`.xlsx`) & Backup JSON**: Multi-sheet Excel (dengan fallback otomatis CSV UTF-8 saat offline) dan restore JSON dengan validasi + konfirmasi.
-- **Mobile-First & PWA**: Bottom navigation bar, FAB `+`, dark mode otomatis, undo toast saat hapus transaksi, dan bisa *Add to Home Screen* di HP.
+A lightweight, offline-first **personal finance, envelope budgeting, and multi-asset tracker** built as a zero-build static web app & **Progressive Web App (PWA)** using vanilla HTML5, CSS3, modular ES6+ JavaScript, custom zero-dependency SVG charts, and Firebase.
 
-## Cara Push ke GitHub Pages
-1. Backup dulu data dari aplikasi lama via tombol **Export** (opsional untuk jaga-jaga).
-2. Salin seluruh isi folder ini ke dalam repo lokal `catatan-keuangan` (menggantikan `index.html` dan `app.js` lama, atau hapus `app.js` lama di root karena sekarang ada di `./js/app.js`).
-3. Jalankan:
-   ```bash
-   git add .
-   git commit -m "Upgrade Catatan Keuangan v2 (modular PWA, anti-minus, valas, statistik)"
-   git push origin main
-   ```
-4. Tunggu ~1 menit sampai GitHub Pages selesai deploy.
+🌐 **Live Demo:** [masvoorii.github.io/catatan-keuangan](https://masvoorii.github.io/catatan-keuangan/)
 
-## Rekomendasi Firebase Realtime Database Rules
-Pastikan rule di Firebase Console membatasi akses hanya ke pemilik akun masing-masing (`auth.uid === $uid`) dan menutup/menghapus node migrasi lama `masvoorii_pk/profiles`:
+---
 
-```json
-{
-  "rules": {
-    "masvoorii_pk": {
-      "users": {
-        "$uid": {
-          ".read": "auth != null && auth.uid === $uid",
-          ".write": "auth != null && auth.uid === $uid"
-        }
-      },
-      "profiles": {
-        ".read": false,
-        ".write": false
-      }
-    }
-  }
-}
+## ✨ Key Features
+
+- **Multi-Wallet & Cash Management** — Track bank accounts, e-wallets, and physical cash with color indicators, net worth overview, and balance reconciliation.
+- **Weekly Envelope Budgeting & Rollover** — Split your budget into 1–8 weekly envelopes; unused balances flow into a Rollover pool that can be transferred back to any wallet anytime.
+- **Anti-Minus Guard & Split Payments** — Optional overdraft protection blocks transactions exceeding available balance, with built-in **2-Source Split Payment** support in a single entry.
+- **True Internal Transfers** — Move funds between wallets (with optional admin fees) without inflating pure income and expense totals.
+- **Foreign Currency & Gold Portfolio** — Track FX holdings (`USD`, `SGD`, `EUR`, `JPY`, `AUD`, `MYR`) and Gold (`XAU` in grams) with cost basis, unrealized P&L, live market rates, and per-asset custom rate overrides.
+- **Analytics & Interactive SVG Charts** — Zero-dependency responsive charts: clickable category donut chart, 14-day daily spending bar chart, top 5 expenses, and period-over-period comparison.
+- **Payday Cycle, Presets & Archiving** — Configure custom monthly cycle start dates (day 1–28), monthly budget targets, reusable quick-entry presets, and clean monthly period archiving.
+- **Export & Backup** — Multi-sheet Excel (`.xlsx`) export (with automatic offline UTF-8 CSV fallback) plus full JSON backup and validated restore.
+- **Mobile-First PWA** — Installable (*Add to Home Screen*) with Service Worker caching, bottom navigation + quick-add FAB, automatic Dark/Light mode, and undo toast on delete.
+
+---
+
+## 🛠️ Tech Stack
+
+- **Frontend:** Vanilla HTML5, CSS3 (CSS Custom Properties for Dark/Light themes), ES6+ Modules (zero build step)
+- **Charts:** Custom responsive SVG charts (`js/charts.js`)
+- **Backend & Sync:** Firebase Authentication + Firebase Realtime Database (with `localStorage` caching)
+- **Market Rates:** Public CORS-friendly exchange rate APIs (`open.er-api.com` for FX and `@fawazahmed0/currency-api` via jsDelivr for gold), cached locally with 30-minute TTL and manual override support
+- **PWA:** Web App Manifest (`manifest.webmanifest`) + Service Worker (`sw.js`)
+
+---
+
+## 📁 Project Structure
+
+```text
+catatan-keuangan/
+├── index.html               # App shell, tabs, and modals
+├── manifest.webmanifest     # PWA metadata & icons
+├── sw.js                    # Service Worker for offline caching
+├── css/
+│   └── styles.css           # Responsive styles + Light/Dark theme tokens
+├── icons/
+│   └── icon.svg             # App icon (SVG)
+└── js/
+    ├── app.js               # Entry point & event orchestration
+    ├── config.js            # Firebase config, categories, supported assets
+    ├── firebase.js          # Firebase Auth & Realtime Database layer
+    ├── state.js             # State management & local persistence
+    ├── rates.js             # Live FX/Gold rate fetching & cache
+    ├── charts.js            # Zero-dependency SVG charts
+    ├── utils.js             # Formatting, parsing & export helpers
+    └── ui/
+        ├── dashboard.js     # Home tab, KPIs, wallets, envelopes
+        ├── transactions.js  # Transaction history, filters & grouping
+        ├── assets.js        # FX & Gold portfolio UI
+        ├── analytics.js     # Cashflow summary & charts tab
+        ├── modals.js        # Modal workflows (wallets, periods, settings)
+        └── toast.js         # Notifications & undo toast
 ```
 
-> Catatan: Karena fitur kurs bluValas resmi BCA tidak menyediakan API publik CORS-friendly untuk browser statis, aplikasi mengambil kurs pasar live dari API publik gratis (`open.er-api.com` dan `currency-api`) lalu menyediakan kolom **Kurs Custom bluValas** di setiap aset agar angkanya bisa disamakan persis dengan aplikasi blu by BCA.
+---
+
+## 🚀 Running Locally / Self-Hosting
+
+Since this is a zero-build ES module app, any static file server works:
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/masvoorii/catatan-keuangan.git
+   cd catatan-keuangan
+   ```
+2. **Configure Firebase**
+   Replace `FIREBASE_CONFIG` (and `DB_ROOT` if desired) in `js/config.js` with your own Firebase project credentials, and enable **Email/Password** authentication + **Realtime Database** in the Firebase Console.
+3. **Set Firebase Realtime Database Rules**
+   Restrict each user's data so only the authenticated owner can read and write:
+   ```json
+   {
+     "rules": {
+       "<your_db_root>": {
+         "$uid": {
+           ".read": "auth != null && auth.uid === $uid",
+           ".write": "auth != null && auth.uid === $uid"
+         }
+       }
+     }
+   }
+   ```
+4. **Serve locally**
+   ```bash
+   npx serve .
+   # or
+   python -m http.server 8080
+   ```
+   Or deploy directly to **GitHub Pages** from the `main` branch.
