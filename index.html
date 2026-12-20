@@ -1,485 +1,878 @@
 <!DOCTYPE html>
-<html lang="id" class="light">
+<html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="description" content="Aplikasi catatan keuangan pribadi & keluarga dengan anti-minus, amplop mingguan, transfer antar wallet, portofolio valas/emas, dan statistik." />
   <title>Catatan Keuangan</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = { darkMode: 'class' };
-  </script>
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./css/styles.css" />
 </head>
-<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen pb-16">
+<body>
 
-  <!-- Toast -->
-  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- Welcome / Landing Screen -->
-  <div id="welcome-screen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-5">
-      <div class="flex items-start justify-between gap-2">
+  <!-- Splash Screen (anti-flicker saat cek sesi auth) -->
+  <div id="splash-screen" class="splash-screen">
+    <div class="spinner" aria-hidden="true"></div>
+    <span>Memuat Catatan Keuangan...</span>
+  </div>
+
+  <!-- Welcome / Login Screen -->
+  <div id="welcome-screen" class="welcome-screen hidden">
+    <div class="auth-card">
+      <div class="auth-head">
         <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-lg font-bold">Catatan Keuangan</h1>
-            <span id="welcome-sync-badge" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500">Lokal</span>
+          <div class="auth-brand">
+            <h1>Catatan Keuangan</h1>
+            <span id="welcome-sync-badge" class="sync-badge">Siap</span>
           </div>
-          <p class="text-xs text-slate-500 mt-0.5">Masukkan username dan password untuk mulai mencatat.</p>
+          <p class="auth-sub">Masuk dengan username &amp; password untuk mencatat.</p>
         </div>
-        <button id="welcome-theme-toggle" type="button" class="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-xs" title="Ganti Tema">
+        <button id="welcome-theme-toggle" type="button" class="icon-btn" title="Ganti Tema" aria-label="Ganti Tema">
           <span class="theme-icon-dark hidden">☀️</span>
           <span class="theme-icon-light">🌙</span>
         </button>
       </div>
 
-      <form id="welcome-login-form" class="space-y-3">
-        <div>
-          <label for="welcome-username-input" class="block text-xs font-medium text-slate-500 mb-1">Username</label>
-          <input type="text" id="welcome-username-input" autocomplete="username" placeholder="Masukkan username akun" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm" />
+      <form id="welcome-login-form" class="form-stack">
+        <div class="field">
+          <label for="welcome-username-input">Username</label>
+          <input type="text" id="welcome-username-input" autocomplete="username" placeholder="Masukkan username akun" required />
         </div>
-        <div>
-          <label for="welcome-password-input" class="block text-xs font-medium text-slate-500 mb-1">Password</label>
-          <input type="password" id="welcome-password-input" minlength="6" placeholder="Masukkan password akun" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm" />
+        <div class="field">
+          <label for="welcome-password-input">Password</label>
+          <input type="password" id="welcome-password-input" autocomplete="current-password" minlength="6" placeholder="Masukkan password akun" required />
         </div>
-        <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition">
-          Masuk
-        </button>
+        <button type="submit" class="btn btn-primary btn-block">Masuk</button>
       </form>
 
-      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-        <span class="text-xs text-slate-500">Belum punya akun?</span>
-        <button type="button" onclick="openNewAccountModal()" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">
-          + Buat Akun Baru
-        </button>
+      <div class="auth-footer">
+        <span>Belum punya akun?</span>
+        <button type="button" class="btn-link" data-action="open-register">+ Buat Akun Baru</button>
       </div>
     </div>
   </div>
 
-  <!-- App Utama -->
-  <div id="app-shell" class="hidden">
-
-    <!-- Modal Konfirmasi -->
-    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
-        <h3 id="confirm-title" class="text-base font-bold mb-1.5">Konfirmasi</h3>
-        <p id="confirm-message" class="text-xs text-slate-600 dark:text-slate-300 mb-4 leading-relaxed"></p>
-        <div id="confirm-password-wrap" class="hidden mb-4">
-          <label for="confirm-password-input" class="block text-xs font-medium text-slate-500 mb-1">Konfirmasi Password</label>
-          <input type="password" id="confirm-password-input" minlength="6" placeholder="Masukkan password akun" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-        </div>
-        <div class="flex justify-end gap-2">
-          <button id="confirm-cancel" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800">Batal</button>
-          <button id="confirm-ok" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white">Ya</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Modal Bulan Baru -->
-    <div id="new-month-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-base font-bold">Mulai Bulan Baru</h3>
-          <button type="button" onclick="closeNewMonthModal()" class="text-slate-400 hover:text-slate-600">✕</button>
-        </div>
-        <form id="new-month-form" class="space-y-3">
-          <div>
-            <label for="new-month-label" class="block text-xs font-medium text-slate-500 mb-1">Label Periode Baru</label>
-            <input type="text" id="new-month-label" placeholder="Contoh: Des 2026" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
-          </div>
-
-          <div class="space-y-2">
-            <span class="block text-xs font-medium text-slate-500">Pilih Metode Setup</span>
-
-            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60">
-              <input type="radio" name="new-month-mode" value="same_reset" checked class="mt-0.5" onchange="toggleNewMonthModeUI()" />
-              <div class="text-xs">
-                <div class="font-semibold">Samakan Bulan Lalu (Reset Saldo Awal)</div>
-                <p class="text-[11px] text-slate-500 mt-0.5">Arsipkan transaksi bulan lalu, lalu kembalikan wallet &amp; amplop ke saldo awal.</p>
-              </div>
-            </label>
-
-            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60">
-              <input type="radio" name="new-month-mode" value="same_rollover" class="mt-0.5" onchange="toggleNewMonthModeUI()" />
-              <div class="text-xs">
-                <div class="font-semibold">Samakan Bulan Lalu (Bawa Sisa Saldo)</div>
-                <p class="text-[11px] text-slate-500 mt-0.5">Arsipkan transaksi bulan lalu, lalu pertahankan sisa saldo wallet, amplop, &amp; rollover saat ini.</p>
-              </div>
-            </label>
-
-            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60">
-              <input type="radio" name="new-month-mode" value="fresh" class="mt-0.5" onchange="toggleNewMonthModeUI()" />
-              <div class="text-xs">
-                <div class="font-semibold">Buat Baru (Setup Ulang dari Nol)</div>
-                <p class="text-[11px] text-slate-500 mt-0.5">Arsipkan transaksi bulan lalu dan mulai dengan 1 Wallet Utama baru.</p>
-              </div>
-            </label>
-          </div>
-
-          <div id="new-month-fresh-wrap" class="hidden">
-            <label for="new-month-fresh-balance" class="block text-xs font-medium text-slate-500 mb-1">Saldo Wallet Utama Awal (Rp)</label>
-            <input type="text" inputmode="numeric" id="new-month-fresh-balance" value="0" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
-          </div>
-
-          <div class="flex justify-end gap-2 pt-1">
-            <button type="button" onclick="closeNewMonthModal()" class="px-3.5 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-800">Batal</button>
-            <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white">Mulai Bulan Baru</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Modal Pengaturan Amplop Mingguan -->
-    <div id="envelope-setup-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-base font-bold">Atur Amplop Mingguan</h3>
-          <button type="button" onclick="closeEnvelopeSetupModal()" class="text-slate-400 hover:text-slate-600">✕</button>
-        </div>
-        <form id="envelope-setup-form" class="space-y-3">
-          <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Jumlah Minggu</label>
-            <input type="number" id="env-setup-count" min="1" max="8" value="4" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Nominal per Minggu (Rp)</label>
-            <input type="text" inputmode="numeric" id="env-setup-amount" value="100.000" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
-          </div>
-          <div class="flex justify-end gap-2 pt-1">
-            <button type="button" onclick="closeEnvelopeSetupModal()" class="px-3.5 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-800">Batal</button>
-            <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500 text-white">Aktifkan</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Modal Tambah / Edit Wallet -->
-    <div id="wallet-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
-        <div class="flex items-center justify-between mb-3">
-          <h3 id="wallet-modal-title" class="text-base font-bold">Tambah Wallet</h3>
-          <button type="button" onclick="closeWalletModal()" class="text-slate-400 hover:text-slate-600">✕</button>
-        </div>
-        <form id="wallet-form" class="space-y-3">
-          <input type="hidden" id="wallet-edit-id" />
-          <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Nama Wallet</label>
-            <input type="text" id="wallet-name" placeholder="Contoh: GoPay, DANA, Tunai, Tabungan" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block text-xs font-medium text-slate-500 mb-1">Saldo Awal (Rp)</label>
-              <input type="text" inputmode="numeric" id="wallet-initial" value="0" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-slate-500 mb-1">Saldo Saat Ini (Rp)</label>
-              <input type="text" inputmode="numeric" id="wallet-balance" value="0" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
-            </div>
-          </div>
-          <label class="flex items-center gap-2 text-xs text-slate-500 pt-0.5">
-            <input type="checkbox" id="wallet-sync-tx" checked class="rounded border-slate-300" />
-            <span>Catat selisih perubahan saldo ke Riwayat Transaksi</span>
-          </label>
-          <div class="flex justify-end gap-2 pt-1">
-            <button type="button" onclick="closeWalletModal()" class="px-3.5 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-800">Batal</button>
-            <button id="wallet-submit-btn" type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white">Tambah</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Modal Ganti Password -->
-    <div id="password-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
-        <div class="flex items-center justify-between mb-3">
-          <h3 id="password-modal-title" class="text-base font-bold">Ganti Password</h3>
-          <button onclick="closePasswordModal()" class="text-slate-400 hover:text-slate-600">✕</button>
-        </div>
-        <form id="password-form" class="space-y-3">
-          <p id="password-modal-desc" class="text-xs text-slate-500"></p>
-          <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Password Lama</label>
-            <input type="password" id="old-password-input" minlength="6" placeholder="Password saat ini" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Password Baru</label>
-            <input type="password" id="password-input" minlength="6" placeholder="Minimal 6 karakter" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-          </div>
-          <div class="flex justify-end gap-2 pt-1">
-            <button type="button" onclick="closePasswordModal()" class="px-3.5 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-800">Batal</button>
-            <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white">Simpan</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Modal Edit -->
-    <div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-base font-bold">Edit Transaksi</h3>
-          <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-600">✕</button>
-        </div>
-        <form id="edit-form" class="space-y-3">
-          <input type="hidden" id="edit-id" />
-          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-            <button type="button" id="edit-type-expense" onclick="setEditTxType('expense')" class="py-1.5 rounded-lg text-xs font-semibold transition">Pengeluaran</button>
-            <button type="button" id="edit-type-income" onclick="setEditTxType('income')" class="py-1.5 rounded-lg text-xs font-semibold transition">Penghasilan</button>
-          </div>
-          <input type="hidden" id="edit-type" value="expense" />
-          <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Wallet / Akun</label>
-            <select id="edit-account" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"></select>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block text-xs font-medium text-slate-500 mb-1">Nominal (Rp)</label>
-              <input type="text" inputmode="numeric" id="edit-amount" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-slate-500 mb-1">Tanggal</label>
-              <input type="date" id="edit-date" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-500 mb-1">Catatan</label>
-            <input type="text" id="edit-note" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-          </div>
-          <div class="flex justify-end gap-2 pt-1">
-            <button type="button" onclick="closeEditModal()" class="px-3.5 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-800">Batal</button>
-            <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white">Simpan</button>
-          </div>
-        </form>
-      </div>
-    </div>
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
 
     <!-- Header -->
-    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-      <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2 relative">
+    <header class="app-header">
+      <div class="header-inner">
         <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-bold">Catatan Keuangan</h1>
-            <span id="sync-badge" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500">Lokal</span>
+          <div class="header-title-row">
+            <h1 class="header-title">Catatan Keuangan</h1>
+            <span id="sync-badge" class="sync-badge">Siap</span>
           </div>
-          <p id="profile-subtitle" class="text-xs text-slate-500">Nov 2026 • Budget Rp1.200.000</p>
+          <p id="profile-subtitle" class="header-sub">Memuat...</p>
         </div>
 
-        <!-- Action Bar -->
-        <div class="flex items-center gap-1.5">
-          <button id="theme-toggle" type="button" class="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-xs" title="Ganti Tema">
+        <nav class="top-nav" aria-label="Navigasi utama">
+          <button type="button" class="top-nav-btn is-active" data-nav-tab="beranda">Beranda</button>
+          <button type="button" class="top-nav-btn" data-nav-tab="transaksi">Transaksi</button>
+          <button type="button" class="top-nav-btn" data-nav-tab="aset">Valas &amp; Emas</button>
+          <button type="button" class="top-nav-btn" data-nav-tab="statistik">Statistik</button>
+        </nav>
+
+        <div class="header-actions">
+          <button id="theme-toggle" type="button" class="icon-btn" title="Ganti Tema" aria-label="Ganti Tema">
             <span class="theme-icon-dark hidden">☀️</span>
             <span class="theme-icon-light">🌙</span>
           </button>
-          <button type="button" onclick="lockAndLogout()" class="hidden md:inline-flex h-9 px-3 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Keluar</button>
-          <details id="mobile-menu" class="relative">
-            <summary class="list-none cursor-pointer h-9 w-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold select-none" title="Menu Lainnya">☰</summary>
-            <div class="absolute right-0 mt-2 w-48 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-2 flex flex-col gap-1 z-50 text-xs" onclick="if(event.target.closest('button,label')) document.getElementById('mobile-menu').removeAttribute('open')">
-              <button type="button" onclick="openNewMonthModal()" class="text-left px-3 py-2 rounded-xl font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800">Bulan Baru</button>
-              <button type="button" onclick="openNewAccountModal()" class="text-left px-3 py-2 rounded-xl font-semibold text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800">+ Akun</button>
-              <button type="button" onclick="openSetPasswordModal()" class="text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Ganti PW</button>
-              <button type="button" onclick="exportData()" class="text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Export</button>
-              <label class="cursor-pointer px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
-                Import
-                <input type="file" id="import-file" accept=".json" class="hidden" onchange="importData(event)" />
-              </label>
-              <hr class="border-slate-100 dark:border-slate-800 my-1" />
-              <button type="button" onclick="confirmDeleteAccount()" class="text-left px-3 py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">Hapus Akun</button>
-              <button type="button" onclick="lockAndLogout()" class="md:hidden text-left px-3 py-2 rounded-xl font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Keluar</button>
-            </div>
-          </details>
+          <button type="button" class="icon-btn" data-action="open-settings" title="Pengaturan & Backup" aria-label="Pengaturan">⚙️</button>
         </div>
       </div>
     </header>
 
-    <main class="max-w-5xl mx-auto px-4 pt-5 space-y-5">
+    <main class="app-main">
 
-      <!-- Ringkasan 4 Angka Utama -->
-      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <span class="text-xs text-slate-500">Sisa Dana</span>
-          <div id="stat-total-all" class="text-base sm:text-xl font-bold mt-1 break-words">Rp0</div>
-          <p id="stat-total-spent" class="text-[11px] text-slate-400 mt-1">Masuk: Rp0 • Keluar: Rp0</p>
-        </div>
-        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <span id="stat-card2-label" class="text-xs text-slate-500">bluSaving</span>
-          <div id="stat-blusaving" class="text-base sm:text-xl font-bold text-cyan-600 dark:text-cyan-400 mt-1 break-words">Rp0</div>
-          <p id="stat-card2-sub" class="text-[11px] text-slate-400 mt-1">bluAccount: Rp0</p>
-        </div>
-        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <span id="stat-card3-label" class="text-xs text-slate-500">GoPay</span>
-          <div id="stat-gopay" class="text-base sm:text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 break-words">Rp0</div>
-          <p id="stat-gopay-detail" class="text-[11px] text-slate-400 mt-1">Saldo aktif</p>
-        </div>
-        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-          <span id="stat-envelope-label" class="text-xs text-slate-500">Amplop Minggu 1</span>
-          <div id="stat-envelope" class="text-base sm:text-xl font-bold text-amber-600 dark:text-amber-400 mt-1 break-words">Rp0</div>
-          <p id="stat-envelope-sub" class="text-[11px] text-slate-400 mt-1">Rollover: Rp0</p>
-        </div>
-      </section>
+      <!-- TAB 1: BERANDA -->
+      <div class="tab-panel" data-tab-panel="beranda">
 
-      <!-- Form + Amplop & Saldo Wallet -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Hero Net Worth -->
+        <section class="hero-card">
+          <div class="hero-top">
+            <div>
+              <span class="hero-label">Total Kekayaan Bersih</span>
+              <div id="hero-net-worth" class="hero-value num">Rp0</div>
+            </div>
+            <span id="hero-cycle-pill" class="hero-pill">Siklus aktif</span>
+          </div>
+          <div class="hero-grid">
+            <div>
+              <span class="hero-mini-label">Saldo Wallet</span>
+              <span id="hero-liquid" class="hero-mini-val num">Rp0</span>
+            </div>
+            <div>
+              <span class="hero-mini-label">Amplop &amp; Rollover</span>
+              <span id="hero-envelopes" class="hero-mini-val num">Rp0</span>
+            </div>
+            <div>
+              <span class="hero-mini-label">Valas &amp; Emas</span>
+              <span id="hero-assets" class="hero-mini-val num">Rp0</span>
+            </div>
+          </div>
+        </section>
 
-        <!-- Kiri: Form Transaksi -->
-        <section class="lg:col-span-5">
-          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
-            <div class="flex items-center justify-between gap-2 mb-3">
-              <h2 id="form-section-title" class="text-sm font-bold">Catat Pengeluaran</h2>
-              <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-                <button type="button" id="tx-type-expense" onclick="setTxType('expense')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition">Keluar</button>
-                <button type="button" id="tx-type-income" onclick="setTxType('income')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition">Masuk</button>
-              </div>
+        <!-- 4 KPI Universal -->
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Total Dana Cair</span>
+            <div id="stat-liquid-total" class="kpi-value num">Rp0</div>
+            <span id="stat-liquid-sub" class="kpi-sub">0 wallet</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Masuk Periode Ini</span>
+            <div id="stat-income-total" class="kpi-value num text-emerald">Rp0</div>
+            <span id="stat-income-sub" class="kpi-sub">Pemasukan murni</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Keluar Periode Ini</span>
+            <div id="stat-expense-total" class="kpi-value num text-rose">Rp0</div>
+            <span id="stat-expense-sub" class="kpi-sub">Pengeluaran murni</span>
+          </div>
+          <div class="kpi-card">
+            <span id="stat-card4-label" class="kpi-label">Amplop Aktif</span>
+            <div id="stat-card4-val" class="kpi-value num text-amber">Rp0</div>
+            <span id="stat-card4-sub" class="kpi-sub">Rollover: Rp0</span>
+          </div>
+        </section>
+
+        <!-- Grid Form + Amplop & Wallet -->
+        <div class="beranda-grid">
+
+          <!-- Kiri: Form Catat Cepat -->
+          <section id="quick-entry-card" class="card sticky-col">
+            <div class="card-head">
+              <h2 id="form-section-title" class="card-title">Catat Pengeluaran</h2>
             </div>
 
-            <!-- Preset -->
-            <div id="preset-bar" class="flex flex-wrap gap-1.5 mb-4"></div>
+            <div class="seg-tabs" role="tablist" style="margin-bottom:12px;">
+              <button type="button" class="seg-btn is-active" data-tx-tab="expense" role="tab">Keluar</button>
+              <button type="button" class="seg-btn" data-tx-tab="income" role="tab">Masuk</button>
+              <button type="button" class="seg-btn" data-tx-tab="transfer" role="tab">Transfer</button>
+            </div>
 
-            <form id="expense-form" class="space-y-3">
+            <div id="preset-bar" class="chip-bar"></div>
+
+            <form id="expense-form" class="form-stack">
               <input type="hidden" id="input-type" value="expense" />
-              <div>
-                <label for="input-account" id="input-account-label" class="block text-xs font-medium text-slate-500 mb-1">Wallet / Akun</label>
-                <select id="input-account" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm"></select>
+
+              <div class="field">
+                <label for="input-account" id="input-account-label">Sumber Dana</label>
+                <select id="input-account" required></select>
+                <div id="balance-helper" class="helper-line"></div>
               </div>
 
-              <div class="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label for="input-amount" class="block text-xs font-medium text-slate-500 mb-1">Nominal (Rp)</label>
-                  <input type="text" inputmode="numeric" id="input-amount" placeholder="15.000" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
+              <div id="transfer-to-wrap" class="field hidden">
+                <label for="transfer-to">Ke Wallet / Tujuan</label>
+                <select id="transfer-to"></select>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="input-amount">Nominal (Rp)</label>
+                  <input type="text" inputmode="numeric" id="input-amount" class="input-strong" placeholder="15.000" required />
                 </div>
-                <div>
-                  <label for="input-date" class="block text-xs font-medium text-slate-500 mb-1">Tanggal</label>
-                  <input type="date" id="input-date" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+                <div class="field">
+                  <label for="input-date">Tanggal</label>
+                  <input type="date" id="input-date" required />
                 </div>
               </div>
 
-              <div>
-                <label for="input-note" class="block text-xs font-medium text-slate-500 mb-1">Catatan</label>
-                <input type="text" id="input-note" placeholder="Makan siang, parkir, isi bensin..." required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+              <div id="transfer-fee-wrap" class="field hidden">
+                <label for="transfer-fee">Biaya Admin (opsional, Rp)</label>
+                <input type="text" inputmode="numeric" id="transfer-fee" placeholder="0" />
               </div>
 
-              <button id="input-submit-btn" type="submit" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition">
-                Simpan Pengeluaran
-              </button>
+              <div id="anti-minus-alert" class="alert-box hidden"></div>
+
+              <!-- Split Pembayaran Panel -->
+              <div id="split-payment-panel" class="split-panel hidden">
+                <label class="check-row">
+                  <input type="checkbox" id="split-enabled" />
+                  <strong>Split Pembayaran (2 Sumber Dana)</strong>
+                </label>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="split-account">Sumber Ke-2</label>
+                    <select id="split-account"></select>
+                  </div>
+                  <div class="field">
+                    <label for="split-amount">Nominal Sumber Ke-2</label>
+                    <input type="text" inputmode="numeric" id="split-amount" class="input-strong" placeholder="0" />
+                  </div>
+                </div>
+                <div id="split-summary" class="split-summary num"></div>
+              </div>
+
+              <div id="input-category-wrap" class="field">
+                <label for="input-category">Kategori</label>
+                <select id="input-category"></select>
+              </div>
+
+              <div class="field">
+                <label for="input-note">Catatan</label>
+                <input type="text" id="input-note" placeholder="Makan siang, parkir, bensin..." required />
+              </div>
+
+              <button id="input-submit-btn" type="submit" class="btn btn-primary btn-block">Simpan Pengeluaran</button>
             </form>
+          </section>
+
+          <!-- Kanan: Amplop Mingguan & Saldo Wallet -->
+          <div class="stack">
+
+            <section id="envelope-section" class="card">
+              <div class="card-head">
+                <div>
+                  <h2 id="envelope-section-title" class="card-title">Amplop Mingguan</h2>
+                  <p class="card-sub">Sisa amplop mingguan masuk ke Rollover</p>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="open-envelopes">Atur Ulang</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="delete-envelopes">Hapus</button>
+                  <button type="button" class="btn btn-sm btn-amber" data-action="next-envelope">Rollover &amp; Lanjut</button>
+                </div>
+              </div>
+
+              <div id="envelopes-grid" class="env-grid"></div>
+
+              <div class="rollover-bar">
+                <div>
+                  <strong style="font-size:0.82rem;">Saldo Rollover</strong>
+                  <p class="card-sub">Tampungan sisa amplop mingguan</p>
+                </div>
+                <div class="btn-row">
+                  <span id="rollover-balance" class="num text-amber" style="font-weight:800;font-size:0.95rem;">Rp0</span>
+                  <button type="button" class="btn btn-sm btn-secondary" data-action="open-rollover-transfer">Pindah ke Wallet</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <h2 class="card-title">Saldo Per Wallet</h2>
+                <div class="btn-row">
+                  <button id="quick-add-cash-btn" type="button" class="btn btn-sm btn-secondary" data-action="quick-add-cash">+ Dompet Fisik</button>
+                  <button id="setup-envelopes-btn" type="button" class="btn btn-sm btn-ghost hidden" data-action="open-envelopes">+ Amplop</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-action="open-wallet">+ Wallet</button>
+                </div>
+              </div>
+              <div id="accounts-list" class="wallet-grid"></div>
+            </section>
+
           </div>
-        </section>
-
-        <!-- Kanan: Amplop & Saldo Wallet -->
-        <section class="lg:col-span-7 space-y-5">
-
-          <!-- Amplop Tunai Mingguan -->
-          <div id="envelope-section" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
-            <div class="flex flex-col gap-2.5 mb-3">
-              <div>
-                <h2 id="envelope-section-title" class="text-sm font-bold">Amplop Tunai (Rp400.000)</h2>
-                <p class="text-xs text-slate-500">Sisa amplop mingguan masuk ke Rollover</p>
-              </div>
-              <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1.5 w-full">
-                <button type="button" onclick="openEnvelopeReconfigureModal()" class="px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 text-xs font-medium whitespace-nowrap text-center">
-                  Atur Ulang
-                </button>
-                <button type="button" onclick="deleteWeeklyEnvelopes()" class="px-2.5 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium whitespace-nowrap text-center">
-                  Hapus Amplop
-                </button>
-                <button onclick="handleNextEnvelope()" class="col-span-2 sm:col-span-1 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold whitespace-nowrap text-center">
-                  Rollover &amp; Minggu Berikutnya
-                </button>
-              </div>
-            </div>
-
-            <div id="envelopes-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3"></div>
-
-            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span class="text-xs font-semibold">Saldo Rollover</span>
-                <p class="text-[11px] text-slate-500">Sisa amplop mingguan</p>
-              </div>
-              <div class="flex items-center gap-2.5 ml-auto">
-                <span id="rollover-balance" class="text-sm font-bold text-amber-600 dark:text-amber-400">Rp0</span>
-                <button onclick="transferRolloverToDate()" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-[11px] font-medium hover:bg-slate-100 dark:hover:bg-slate-700 whitespace-nowrap">
-                  + Ngedate
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Saldo Wallet -->
-          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
-            <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
-              <h2 class="text-sm font-bold">Saldo Per Wallet</h2>
-              <div class="flex items-center gap-1.5">
-                <button id="setup-envelopes-btn" type="button" onclick="enableWeeklyEnvelopes()" class="hidden px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                  + Amplop Mingguan
-                </button>
-                <button type="button" onclick="openWalletModal()" class="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-                  + Wallet
-                </button>
-              </div>
-            </div>
-            <div id="accounts-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
-          </div>
-
-        </section>
+        </div>
       </div>
 
-      <!-- Riwayat Transaksi -->
-      <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h2 class="text-sm font-bold">Riwayat Transaksi</h2>
-            <select id="filter-period" onchange="renderTransactions()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold"></select>
+      <!-- TAB 2: TRANSAKSI -->
+      <div class="tab-panel hidden" data-tab-panel="transaksi">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Riwayat Transaksi</h2>
+              <p class="card-sub">Dikelompokkan per hari dengan subtotal masuk &amp; keluar</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm btn-secondary" data-action="open-new-month">Bulan Baru</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-action="export-excel">Export Excel</button>
+            </div>
           </div>
-          <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-            <select id="filter-type" onchange="renderTransactions()" class="w-full sm:w-auto rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs">
+
+          <div class="filter-bar">
+            <select id="filter-period" aria-label="Filter periode"></select>
+            <select id="filter-type" aria-label="Filter tipe">
               <option value="all">Semua Tipe</option>
               <option value="expense">Pengeluaran</option>
               <option value="income">Penghasilan</option>
+              <option value="transfer">Transfer</option>
+              <option value="asset">Valas &amp; Emas</option>
             </select>
-            <select id="filter-account" onchange="renderTransactions()" class="w-full sm:w-auto rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs"></select>
-            <input type="text" id="search-note" oninput="renderTransactions()" placeholder="Cari catatan..." class="w-full sm:w-auto min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs" />
+            <select id="filter-category" aria-label="Filter kategori"></select>
+            <select id="filter-account" aria-label="Filter wallet"></select>
+            <input type="text" id="search-note" placeholder="Cari catatan..." aria-label="Cari catatan" />
           </div>
+
+          <div id="archive-banner" class="archive-banner hidden">
+            <span id="archive-summary"></span>
+            <button type="button" class="icon-btn-xs danger" data-action="delete-archive">Hapus Arsip</button>
+          </div>
+
+          <div id="tx-filter-summary" class="filter-summary"></div>
+          <div id="transactions-container"></div>
+        </section>
+      </div>
+
+      <!-- TAB 3: VALAS & EMAS -->
+      <div class="tab-panel hidden" data-tab-panel="aset">
+        <section class="kpi-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+          <div class="kpi-card">
+            <span class="kpi-label">Nilai Portofolio</span>
+            <div id="assets-total-value" class="kpi-value num">Rp0</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Total Modal Beli</span>
+            <div id="assets-total-cost" class="kpi-value num">Rp0</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Untung / Rugi</span>
+            <div id="assets-total-pnl" class="kpi-value num">Rp0</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Kurs Acuan Pasar</h2>
+              <p id="assets-rates-info" class="card-sub">Memuat kurs...</p>
+            </div>
+            <div class="btn-row">
+              <button id="refresh-rates-btn" type="button" class="btn btn-sm btn-secondary" data-action="refresh-rates">↻ Refresh Kurs</button>
+              <button type="button" class="btn btn-sm btn-primary" data-action="open-new-asset" data-mode="buy">+ Beli / Tambah</button>
+            </div>
+          </div>
+          <div id="assets-ticker" class="ticker-row"></div>
+          <p class="card-sub" style="margin-top:10px;">
+            Kurs pasar otomatis diambil dari sumber publik gratis (kurs e-Rate blu by BCA bisa berbeda sedikit). Kamu bisa isi <strong>Kurs Custom bluValas</strong> di tiap aset.
+            <a href="https://blubybcadigital.id/fitur/bluvalas" target="_blank" rel="noopener noreferrer" class="blu-ref-link">Info bluValas ↗</a>
+          </p>
+        </section>
+
+        <div id="assets-list" class="assets-grid"></div>
+      </div>
+
+      <!-- TAB 4: STATISTIK -->
+      <div class="tab-panel hidden" data-tab-panel="statistik">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Ringkasan Arus Kas</h2>
+              <p class="card-sub">Transfer internal &amp; pembelian aset dipisah agar angka tidak menggelembung</p>
+            </div>
+            <select id="analytics-period" aria-label="Pilih periode statistik" style="min-height:36px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);padding:6px 10px;font-size:0.8rem;"></select>
+          </div>
+          <div class="kpi-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+            <div class="kpi-card">
+              <span class="kpi-label">Pemasukan Murni</span>
+              <div id="ana-income" class="kpi-value num text-emerald">Rp0</div>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Pengeluaran Murni</span>
+              <div id="ana-expense" class="kpi-value num text-rose">Rp0</div>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Selisih Bersih</span>
+              <div id="ana-net" class="kpi-value num">Rp0</div>
+              <span id="ana-rate" class="kpi-sub">Rasio simpan: -</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="analytics-grid">
+          <section class="card span-2">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Pengeluaran per Kategori</h2>
+                <p class="card-sub">Klik kategori untuk melihat daftar transaksinya</p>
+              </div>
+            </div>
+            <div id="chart-category-donut"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h2 class="card-title">Tren Harian (14 Hari Aktif Terakhir)</h2>
+            </div>
+            <div id="chart-daily-bar"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h2 class="card-title">Top 5 Pengeluaran Terbesar</h2>
+            </div>
+            <div id="top-expenses-list" class="top-tx-list"></div>
+          </section>
+
+          <section class="card span-2">
+            <div class="card-head">
+              <h2 class="card-title">Perbandingan Antar Periode</h2>
+            </div>
+            <div id="chart-period-cmp"></div>
+          </section>
         </div>
-        <div id="archive-banner" class="hidden mb-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
-          <span id="archive-summary" class="text-amber-800 dark:text-amber-200 font-medium"></span>
-          <button type="button" onclick="deleteCurrentArchive()" class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline whitespace-nowrap">Hapus Arsip</button>
-        </div>
-        <div id="transactions-container" class="overflow-x-auto"></div>
-      </section>
+      </div>
 
     </main>
+
+    <!-- Bottom Navigation (Mobile) -->
+    <nav class="bottom-nav" aria-label="Navigasi bawah">
+      <button type="button" class="bottom-nav-btn is-active" data-nav-tab="beranda">
+        <span class="nav-ico">🏠</span><span>Beranda</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-nav-tab="transaksi">
+        <span class="nav-ico">🧾</span><span>Riwayat</span>
+      </button>
+      <button type="button" class="fab-btn" data-action="fab-quick-add" aria-label="Catat Cepat">+</button>
+      <button type="button" class="bottom-nav-btn" data-nav-tab="aset">
+        <span class="nav-ico">🪙</span><span>Aset</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-nav-tab="statistik">
+        <span class="nav-ico">📊</span><span>Statistik</span>
+      </button>
+    </nav>
   </div>
 
-  <!-- Modal Akun Baru -->
-  <div id="new-account-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-bold">Buat Akun Baru</h3>
-        <button onclick="closeNewAccountModal()" class="text-slate-400 hover:text-slate-600">✕</button>
+  <!-- MODALS -->
+
+  <!-- Modal Konfirmasi -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card" style="max-width:360px;">
+      <div class="modal-head">
+        <h3 id="confirm-title">Konfirmasi</h3>
       </div>
-      <form id="new-account-form" class="space-y-3">
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1">Username</label>
-          <input type="text" id="new-acc-name" placeholder="Contoh: qinanthi" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+      <p id="confirm-message" class="card-sub" style="font-size:0.84rem;margin-bottom:14px;"></p>
+      <div id="confirm-password-wrap" class="field hidden" style="margin-bottom:12px;">
+        <label for="confirm-password-input">Konfirmasi Password</label>
+        <input type="password" id="confirm-password-input" minlength="6" placeholder="Masukkan password akun" />
+      </div>
+      <div class="modal-actions">
+        <button id="confirm-cancel" type="button" class="btn btn-secondary btn-sm">Batal</button>
+        <button id="confirm-ok" type="button" class="btn btn-primary btn-sm">Ya</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Daftar Akun Baru -->
+  <div id="new-account-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Buat Akun Baru</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="new-account-modal" aria-label="Tutup">✕</button>
+      </div>
+      <form id="new-account-form" class="form-stack">
+        <div class="field">
+          <label for="new-acc-name">Username</label>
+          <input type="text" id="new-acc-name" autocomplete="username" placeholder="Contoh: qinanthi" required />
         </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1">Saldo Wallet Awal (Rp)</label>
-          <input type="text" inputmode="numeric" id="new-acc-balance" value="0" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold" />
+        <div class="field">
+          <label for="new-acc-balance">Saldo Wallet Utama Awal (Rp)</label>
+          <input type="text" inputmode="numeric" id="new-acc-balance" class="input-strong" value="0" required />
         </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1">Password Baru</label>
-          <input type="password" id="new-acc-password" placeholder="Minimal 6 karakter" minlength="6" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+        <div class="field">
+          <label for="new-acc-password">Password</label>
+          <input type="password" id="new-acc-password" autocomplete="new-password" minlength="6" placeholder="Minimal 6 karakter" required />
         </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1">Password Lama <span class="font-normal text-slate-400">(isi jika migrasi akun lama)</span></label>
-          <input type="password" id="new-acc-legacy-password" placeholder="Kosongkan jika akun benar-benar baru" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-        </div>
-        <div class="flex justify-end gap-2 pt-1">
-          <button type="button" onclick="closeNewAccountModal()" class="px-3.5 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-800">Batal</button>
-          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white">Buat</button>
+        <label class="check-row">
+          <input type="checkbox" id="new-acc-include-cash" checked />
+          <span>Sekalian buat wallet "Dompet Fisik" (uang tunai)</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="new-account-modal">Batal</button>
+          <button type="submit" class="btn btn-primary btn-sm">Buat Akun</button>
         </div>
       </form>
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=7"></script>
+  <!-- Modal Tambah / Edit Wallet -->
+  <div id="wallet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="wallet-modal-title">Tambah Wallet</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="wallet-modal" aria-label="Tutup">✕</button>
+      </div>
+      <form id="wallet-form" class="form-stack">
+        <input type="hidden" id="wallet-edit-id" />
+        <div class="field">
+          <label for="wallet-name">Nama Wallet</label>
+          <input type="text" id="wallet-name" placeholder="Contoh: GoPay, Dompet Fisik, bluSaving" required />
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="wallet-initial">Saldo Awal (Rp)</label>
+            <input type="text" inputmode="numeric" id="wallet-initial" class="input-strong" value="0" required />
+          </div>
+          <div class="field">
+            <label for="wallet-balance">Saldo Saat Ini (Rp)</label>
+            <input type="text" inputmode="numeric" id="wallet-balance" class="input-strong" value="0" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="wallet-color">Warna Indikator</label>
+          <select id="wallet-color"></select>
+        </div>
+        <label id="wallet-sync-wrap" class="check-row hidden">
+          <input type="checkbox" id="wallet-sync-tx" checked />
+          <span>Catat selisih perubahan saldo ke Riwayat Transaksi</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="wallet-modal">Batal</button>
+          <button id="wallet-submit-btn" type="submit" class="btn btn-primary btn-sm">Tambah</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Pengaturan Amplop -->
+  <div id="envelope-setup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Atur Amplop Mingguan</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="envelope-setup-modal" aria-label="Tutup">✕</button>
+      </div>
+      <form id="envelope-setup-form" class="form-stack">
+        <div class="field">
+          <label for="env-setup-count">Jumlah Minggu (1–8)</label>
+          <input type="number" id="env-setup-count" min="1" max="8" value="4" required />
+        </div>
+        <div class="field">
+          <label for="env-setup-amount">Nominal per Minggu (Rp)</label>
+          <input type="text" inputmode="numeric" id="env-setup-amount" class="input-strong" value="100.000" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="envelope-setup-modal">Batal</button>
+          <button type="submit" class="btn btn-amber btn-sm">Aktifkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Transfer Rollover -->
+  <div id="rollover-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Pindahkan Saldo Rollover</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="rollover-modal" aria-label="Tutup">✕</button>
+      </div>
+      <form id="rollover-form" class="form-stack">
+        <p class="card-sub">Tersedia: <strong id="rollover-available" class="num text-amber">Rp0</strong></p>
+        <div class="field">
+          <label for="rollover-target">Wallet Tujuan</label>
+          <select id="rollover-target" required></select>
+        </div>
+        <div class="field">
+          <label for="rollover-amount">Nominal Dipindah (Rp)</label>
+          <input type="text" inputmode="numeric" id="rollover-amount" class="input-strong" required />
+        </div>
+        <div class="field">
+          <label for="rollover-note">Catatan (opsional)</label>
+          <input type="text" id="rollover-note" placeholder="Pindah sisa amplop..." />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="rollover-modal">Batal</button>
+          <button type="submit" class="btn btn-primary btn-sm">Pindahkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Bulan Baru -->
+  <div id="new-month-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Mulai Periode Baru</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="new-month-modal" aria-label="Tutup">✕</button>
+      </div>
+      <form id="new-month-form" class="form-stack">
+        <div class="field">
+          <label for="new-month-label">Label Periode Baru</label>
+          <input type="text" id="new-month-label" placeholder="Contoh: Des 2026" required />
+        </div>
+
+        <label class="radio-card">
+          <input type="radio" name="new-month-mode" value="same_rollover" checked />
+          <div>
+            <strong>Bawa Sisa Saldo (Direkomendasikan)</strong>
+            <p>Arsipkan transaksi lama, pertahankan sisa saldo tiap wallet.</p>
+          </div>
+        </label>
+        <div id="new-month-reset-env-wrap" style="padding-left:24px;">
+          <label class="check-row">
+            <input type="checkbox" id="new-month-reset-env" checked />
+            <span>Reset amplop mingguan ke Minggu 1 (sisa masuk Rollover)</span>
+          </label>
+        </div>
+
+        <label class="radio-card">
+          <input type="radio" name="new-month-mode" value="same_reset" />
+          <div>
+            <strong>Reset ke Saldo Awal</strong>
+            <p>Arsipkan transaksi lama, kembalikan wallet &amp; amplop ke saldo awal.</p>
+          </div>
+        </label>
+
+        <label class="radio-card">
+          <input type="radio" name="new-month-mode" value="fresh" />
+          <div>
+            <strong>Mulai Baru dari Nol</strong>
+            <p>Arsipkan transaksi lama, mulai dengan Wallet Utama &amp; Dompet Fisik baru (aset valas/emas tetap aman).</p>
+          </div>
+        </label>
+
+        <div id="new-month-fresh-wrap" class="field hidden">
+          <label for="new-month-fresh-balance">Saldo Wallet Utama Awal (Rp)</label>
+          <input type="text" inputmode="numeric" id="new-month-fresh-balance" class="input-strong" value="0" />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="new-month-modal">Batal</button>
+          <button type="submit" class="btn btn-primary btn-sm">Mulai Periode</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Edit Transaksi -->
+  <div id="edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Edit Transaksi</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="edit-modal" aria-label="Tutup">✕</button>
+      </div>
+      <form id="edit-form" class="form-stack">
+        <input type="hidden" id="edit-id" />
+        <input type="hidden" id="edit-type" value="expense" />
+        <div id="edit-type-tabs" class="seg-tabs">
+          <button type="button" class="seg-btn" data-edit-tab="expense">Keluar</button>
+          <button type="button" class="seg-btn" data-edit-tab="income">Masuk</button>
+          <button type="button" class="seg-btn" data-edit-tab="transfer">Transfer</button>
+        </div>
+        <div class="field">
+          <label for="edit-account">Wallet / Sumber</label>
+          <select id="edit-account" required></select>
+        </div>
+        <div id="edit-to-wrap" class="field hidden">
+          <label for="edit-to-account">Ke Wallet Tujuan</label>
+          <select id="edit-to-account"></select>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="edit-amount">Nominal (Rp)</label>
+            <input type="text" inputmode="numeric" id="edit-amount" class="input-strong" required />
+          </div>
+          <div class="field">
+            <label for="edit-date">Tanggal</label>
+            <input type="date" id="edit-date" required />
+          </div>
+        </div>
+        <div id="edit-fee-wrap" class="field hidden">
+          <label for="edit-fee">Biaya Admin (Rp)</label>
+          <input type="text" inputmode="numeric" id="edit-fee" placeholder="0" />
+        </div>
+        <div id="edit-category-wrap" class="field">
+          <label for="edit-category">Kategori</label>
+          <select id="edit-category"></select>
+        </div>
+        <div class="field">
+          <label for="edit-note">Catatan</label>
+          <input type="text" id="edit-note" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="edit-modal">Batal</button>
+          <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Aset (Valas & Emas) -->
+  <div id="asset-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="asset-modal-title">Tambah Aset</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="asset-modal" aria-label="Tutup">✕</button>
+      </div>
+      <form id="asset-form" class="form-stack">
+        <input type="hidden" id="asset-mode" value="record" />
+        <input type="hidden" id="asset-id" />
+
+        <div id="asset-mode-switch" class="seg-tabs cols-2">
+          <button type="button" class="seg-btn is-active" data-asset-mode-btn="record">Sudah Dimiliki</button>
+          <button type="button" class="seg-btn" data-asset-mode-btn="buy">Beli dari Wallet</button>
+        </div>
+
+        <p id="asset-current-info" class="card-sub hidden"></p>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="asset-code">Jenis Aset</label>
+            <select id="asset-code"></select>
+          </div>
+          <div class="field">
+            <label for="asset-name">Label Aset</label>
+            <input type="text" id="asset-name" placeholder="bluValas USD" required />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div id="asset-qty-wrap" class="field">
+            <label for="asset-qty">Jumlah (mis. 5 atau 0.5)</label>
+            <input type="text" inputmode="decimal" id="asset-qty" class="input-strong" placeholder="5" />
+          </div>
+          <div id="asset-total-wrap" class="field">
+            <label for="asset-total-idr" id="asset-total-label">Modal Beli (Rp)</label>
+            <input type="text" inputmode="numeric" id="asset-total-idr" class="input-strong" placeholder="92.225" />
+          </div>
+        </div>
+
+        <div id="asset-wallet-wrap" class="field hidden">
+          <label for="asset-wallet" id="asset-wallet-label">Sumber Dana Wallet</label>
+          <select id="asset-wallet"></select>
+        </div>
+
+        <div id="asset-custom-rate-wrap" class="field">
+          <label for="asset-custom-rate">Kurs Custom bluValas / Manual (opsional, Rp)</label>
+          <input type="text" inputmode="numeric" id="asset-custom-rate" placeholder="Kosongkan untuk pakai kurs pasar live" />
+          <div class="helper-line">Isi kurs dari app blu by BCA jika ingin hitungan persis sama.</div>
+        </div>
+
+        <div id="asset-note-wrap" class="field">
+          <label for="asset-note">Catatan (opsional)</label>
+          <input type="text" id="asset-note" placeholder="Beli di bluValas..." />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="asset-modal">Batal</button>
+          <button id="asset-submit-btn" type="submit" class="btn btn-primary btn-sm">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Kelola Preset -->
+  <div id="preset-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Kelola Preset Cepat</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="preset-modal" aria-label="Tutup">✕</button>
+      </div>
+      <div id="preset-manager-list" class="preset-list"></div>
+      <hr class="divider" />
+      <form id="preset-form" class="form-stack">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="preset-label">Nama Tombol</label>
+            <input type="text" id="preset-label" placeholder="Makan Siang" required />
+          </div>
+          <div class="field">
+            <label for="preset-type">Tipe</label>
+            <select id="preset-type">
+              <option value="expense">Pengeluaran</option>
+              <option value="income">Penghasilan</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="preset-amount">Nominal (Rp)</label>
+            <input type="text" inputmode="numeric" id="preset-amount" class="input-strong" placeholder="15.000" required />
+          </div>
+          <div class="field">
+            <label for="preset-account">Wallet Default</label>
+            <select id="preset-account"></select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="preset-category">Kategori</label>
+            <select id="preset-category"></select>
+          </div>
+          <div class="field">
+            <label for="preset-note">Catatan Default</label>
+            <input type="text" id="preset-note" placeholder="Makan siang" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm btn-block">+ Tambah Preset</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Pengaturan & Backup -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Pengaturan &amp; Akun</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="settings-modal" aria-label="Tutup">✕</button>
+      </div>
+
+      <p class="card-sub" style="margin-bottom:12px;">Login sebagai: <strong id="settings-username">-</strong></p>
+
+      <form id="settings-form" class="form-stack">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="settings-cycle-day">Tgl Gajian / Siklus (1–28)</label>
+            <input type="number" id="settings-cycle-day" min="1" max="28" value="1" required />
+          </div>
+          <div class="field">
+            <label for="settings-budget">Target Budget Bulanan (Rp)</label>
+            <input type="text" inputmode="numeric" id="settings-budget" placeholder="0 (opsional)" />
+          </div>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="settings-prevent-neg" checked />
+          <span>Aktifkan proteksi <strong>Anti-Minus</strong> (tolak transaksi jika saldo kurang)</span>
+        </label>
+        <button type="submit" class="btn btn-primary btn-sm">Simpan Pengaturan</button>
+      </form>
+
+      <hr class="divider" />
+
+      <div class="settings-section">
+        <h4 class="settings-section-title">Periode &amp; Backup</h4>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="settings-modal" data-action="open-new-month">Bulan Baru</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-action="export-excel">Export Excel</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-action="export-json">Backup JSON</button>
+          <label class="btn btn-secondary btn-sm file-btn">
+            Restore JSON
+            <input type="file" id="import-file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <hr class="divider" />
+
+      <div class="settings-section">
+        <h4 class="settings-section-title">Keamanan</h4>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" data-action="open-password">Ganti Password</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="logout">Keluar</button>
+          <button type="button" class="btn btn-danger btn-sm" data-action="delete-account">Hapus Akun</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ganti Password -->
+  <div id="password-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card" style="max-width:380px;">
+      <div class="modal-head">
+        <h3>Ganti Password</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="password-modal" aria-label="Tutup">✕</button>
+      </div>
+      <form id="password-form" class="form-stack">
+        <div class="field">
+          <label for="old-password-input">Password Lama</label>
+          <input type="password" id="old-password-input" minlength="6" required />
+        </div>
+        <div class="field">
+          <label for="password-input">Password Baru (min. 6 karakter)</label>
+          <input type="password" id="password-input" minlength="6" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="password-modal">Batal</button>
+          <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
 </body>
 </html>

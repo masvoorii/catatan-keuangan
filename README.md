@@ -1,48 +1,49 @@
-# Catatan Keuangan — Personal Expense & Envelope Budgeting Tracker 💰📊
+# Catatan Keuangan v2
 
-![HTML5](https://img.shields.io/badge/HTML5-Single_File_App-E34F26?style=flat-square&logo=html5&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Dark_&_Light_Mode-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-ES6+_Modules-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
-![Firebase](https://img.shields.io/badge/Firebase-Realtime_Database-FFCA28?style=flat-square&logo=firebase&logoColor=black)
+Aplikasi web pencatat keuangan pribadi & pasangan (**zero-build static ES modules + PWA**), siap langsung di-deploy ke **GitHub Pages** (`https://masvoorii.github.io/catatan-keuangan/`).
 
-A lightweight, offline-first **personal finance and envelope budgeting web application** built as a zero-build single-page app using **HTML5**, **Tailwind CSS**, **Vanilla JS (ES6+ Modules)**, and **Firebase Realtime Database**. Designed to track multi-account balances, manage weekly cash envelopes with rollover logic, and synchronize records seamlessly across devices.
+## Fitur Utama
+- **100% Kompatibel Data Lama**: Tetap memakai Firebase Auth & Realtime Database path `masvoorii_pk/users/{uid}`. Data akun lama (termasuk akun pacar) tidak terhapus dan tetap terbaca utuh.
+- **Anti-Minus & Split Pembayaran**: Pengeluaran, transfer, dan beli aset diblokir jika melebihi saldo sumber. Tersedia tombol **Pakai Sisa** dan **Split 2 Sumber** untuk mencatat pembayaran gabungan dalam 1 langkah.
+- **Dompet Fisik & Rollover Fleksibel**: Tambah wallet **Dompet Fisik** sekali klik. Saldo Rollover bisa dipindahkan sebagian/penuh ke wallet mana pun dan tercatat rapi di riwayat mutasi.
+- **Transfer Antar Wallet**: Tidak lagi menggandakan angka Pemasukan & Pengeluaran.
+- **Portofolio Valas & Emas**: Catat kepemilikan seperti **bluValas USD** atau emas (gram), pantau kurs pasar live gratis, dan sesuaikan dengan **Kurs Custom bluValas** agar cocok dengan e-Rate blu by BCA.
+- **Kategori, Grafik & Statistik**: Auto-kategorisasi non-destruktif untuk transaksi lama, grafik donut kategori, bar pengeluaran harian, top 5 pengeluaran terbesar, dan perbandingan antar periode arsip.
+- **Siklus Gajian & Preset Cepat**: Atur tanggal mulai siklus (misal tanggal 24) untuk hitung mundur & rekomendasi batas aman jajan per hari, plus kelola tombol preset pribadi.
+- **Export Excel (`.xlsx`) & Backup JSON**: Multi-sheet Excel (dengan fallback otomatis CSV UTF-8 saat offline) dan restore JSON dengan validasi + konfirmasi.
+- **Mobile-First & PWA**: Bottom navigation bar, FAB `+`, dark mode otomatis, undo toast saat hapus transaksi, dan bisa *Add to Home Screen* di HP.
 
----
-
-### ✨ Key Features
-
-- **🔐 Multi-Profile Access & Client-Side SHA-256 Auth:**
-  - Supports multiple isolated user profiles protected by password hashing via the browser's native **Web Crypto API (`SHA-256`)**.
-  - Includes account creation with custom initial balances, password updates, session locking, and profile reset/deletion.
-- **☁️ Real-Time Cloud Sync & Offline Resilience:**
-  - Synchronizes balances, envelopes, and transaction logs instantaneously via **Firebase Realtime Database** while maintaining a `localStorage` mirror for uninterrupted offline access.
-- **✉️ Weekly Envelope Budgeting & Rollover System:**
-  - Allocates weekly cash budgets (`Minggu 1–4`) with sequential unlocking and automatic calculation of unspent remainders into a **Rollover Balance** (`Saldo Rollover`) or dedicated savings goals.
-- **💳 Multi-Account Balance & Progress Tracking:**
-  - Tracks individual account balances, remaining budget percentages with visual progress bars, and separate reward points/coins.
-- **⚡ Quick Presets, Filtering & JSON Backup:**
-  - One-click expense presets for frequent daily spending, full transaction CRUD (`Add`, `Edit`, `Delete` with automatic balance reconciliation), account/keyword search filtering, Dark/Light mode toggle, and full `.json` data export/import.
-
----
-
-### 🛠️ Tech Stack
-
-- **Frontend:** Semantic HTML5, Vanilla JavaScript (ES6+ Modules), Tailwind CSS (with class-based Dark Mode)
-- **Database & Sync:** Firebase Realtime Database (`v10.12.2` Modular SDK) + Browser `localStorage`
-- **Security:** Native Web Crypto API (`SHA-256` password hashing)
-
----
-
-### 🚀 Getting Started
-
-1. **Clone the repository:**
+## Cara Push ke GitHub Pages
+1. Backup dulu data dari aplikasi lama via tombol **Export** (opsional untuk jaga-jaga).
+2. Salin seluruh isi folder ini ke dalam repo lokal `catatan-keuangan` (menggantikan `index.html` dan `app.js` lama, atau hapus `app.js` lama di root karena sekarang ada di `./js/app.js`).
+3. Jalankan:
    ```bash
-   git clone https://github.com/masvoorii/catatan-keuangan.git
-   cd catatan-keuangan
+   git add .
+   git commit -m "Upgrade Catatan Keuangan v2 (modular PWA, anti-minus, valas, statistik)"
+   git push origin main
    ```
+4. Tunggu ~1 menit sampai GitHub Pages selesai deploy.
 
-2. **Configure Firebase (Optional for Custom Deployment):**
-   Update `FIREBASE_CONFIG` and `DB_PATH` inside the `<script type="module">` block in `index.html` if connecting to your own Firebase Realtime Database instance.
+## Rekomendasi Firebase Realtime Database Rules
+Pastikan rule di Firebase Console membatasi akses hanya ke pemilik akun masing-masing (`auth.uid === $uid`) dan menutup/menghapus node migrasi lama `masvoorii_pk/profiles`:
 
-3. **Launch the Application:**
-   Open `index.html` directly in any modern web browser or host it statically (e.g., via GitHub Pages).
+```json
+{
+  "rules": {
+    "masvoorii_pk": {
+      "users": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      },
+      "profiles": {
+        ".read": false,
+        ".write": false
+      }
+    }
+  }
+}
+```
+
+> Catatan: Karena fitur kurs bluValas resmi BCA tidak menyediakan API publik CORS-friendly untuk browser statis, aplikasi mengambil kurs pasar live dari API publik gratis (`open.er-api.com` dan `currency-api`) lalu menyediakan kolom **Kurs Custom bluValas** di setiap aset agar angkanya bisa disamakan persis dengan aplikasi blu by BCA.
