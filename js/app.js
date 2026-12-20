@@ -76,6 +76,7 @@ import {
   openAssetModal,
   openPresetModal,
   renderPresetModalList,
+  openHeadlineModal,
   openSettingsModal,
   openPasswordModal,
   populatePresetCategoryByType,
@@ -811,6 +812,23 @@ function bindEvents() {
     showToast(`Preset "${label}" ditambahkan.`);
   });
 
+  // Headline config form
+  document.getElementById('headline-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const data = getCurrentData();
+    if (!data) return;
+    const main = document.getElementById('headline-main').value;
+    const slots = [0, 1, 2].map((i) => document.getElementById(`headline-slot-${i}`).value);
+    data.settings = {
+      ...(data.settings || {}),
+      headline: { main, slots },
+    };
+    saveState(['settings']);
+    hideModal('headline-modal');
+    renderDashboard();
+    showToast('Tampilan headline diperbarui.');
+  });
+
   // Settings form
   document.getElementById('settings-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -819,7 +837,12 @@ function bindEvents() {
     const day = Math.max(1, Math.min(28, parseInt(document.getElementById('settings-cycle-day').value, 10) || 1));
     const budget = Math.max(0, parseRupiahInput(document.getElementById('settings-budget').value) || 0);
     const preventNegative = document.getElementById('settings-prevent-neg').checked;
-    data.settings = { preventNegative, cycleStartDay: day, monthlyBudget: budget };
+    data.settings = {
+      ...(data.settings || {}),
+      preventNegative,
+      cycleStartDay: day,
+      monthlyBudget: budget,
+    };
     saveState(['settings']);
     renderAll();
     showToast('Pengaturan disimpan.');
@@ -924,6 +947,17 @@ function bindEvents() {
 
     switch (action) {
       case 'open-register': openRegisterModal(); break;
+      case 'open-headline-config': openHeadlineModal(actBtn.dataset.headlineSlot ?? null); break;
+      case 'reset-headline-config': {
+        const data = getCurrentData();
+        if (!data) return;
+        data.settings = { ...(data.settings || {}), headline: null };
+        saveState(['settings']);
+        hideModal('headline-modal');
+        renderDashboard();
+        showToast('Headline dikembalikan ke default.');
+        break;
+      }
       case 'open-settings': openSettingsModal(); break;
       case 'open-new-month': openNewMonthModal(); break;
       case 'open-wallet': openWalletModal(); break;

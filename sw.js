@@ -1,5 +1,5 @@
 // Service Worker Catatan Keuangan (Network-first untuk app shell, bypass Firebase & API live)
-const CACHE_NAME = 'catatan-keuangan-v2';
+const CACHE_NAME = 'catatan-keuangan-v2.1';
 const CORE_ASSETS = [
   './',
   './index.html',

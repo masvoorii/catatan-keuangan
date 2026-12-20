@@ -97,32 +97,27 @@
         <!-- Hero Net Worth -->
         <section class="hero-card">
           <div class="hero-top">
-            <div>
-              <span class="hero-label">Total Kekayaan Bersih</span>
+            <button type="button" class="hero-main-btn" data-action="open-headline-config" data-headline-slot="main" title="Klik untuk ubah angka utama">
+              <span class="hero-main-label-row">
+                <span id="hero-main-label" class="hero-label">Total Kekayaan Bersih</span>
+                <span class="hero-slot-edit" aria-hidden="true">✎</span>
+              </span>
               <div id="hero-net-worth" class="hero-value num">Rp0</div>
-            </div>
-            <span id="hero-cycle-pill" class="hero-pill">Siklus aktif</span>
-          </div>
-          <div class="hero-grid">
-            <div>
-              <span class="hero-mini-label">Saldo Wallet</span>
-              <span id="hero-liquid" class="hero-mini-val num">Rp0</span>
-            </div>
-            <div>
-              <span class="hero-mini-label">Amplop &amp; Rollover</span>
-              <span id="hero-envelopes" class="hero-mini-val num">Rp0</span>
-            </div>
-            <div>
-              <span class="hero-mini-label">Valas &amp; Emas</span>
-              <span id="hero-assets" class="hero-mini-val num">Rp0</span>
+            </button>
+            <div class="hero-top-actions">
+              <span id="hero-cycle-pill" class="hero-pill">Siklus aktif</span>
+              <button type="button" class="hero-edit-btn" data-action="open-headline-config" title="Atur tampilan headline Beranda">
+                ✏️ Ubah Headline
+              </button>
             </div>
           </div>
+          <div id="hero-slots-grid" class="hero-grid"></div>
         </section>
 
         <!-- 4 KPI Universal -->
         <section class="kpi-grid">
           <div class="kpi-card">
-            <span class="kpi-label">Total Dana Cair</span>
+            <span id="stat-liquid-label" class="kpi-label">Total Dana Cair</span>
             <div id="stat-liquid-total" class="kpi-value num">Rp0</div>
             <span id="stat-liquid-sub" class="kpi-sub">0 wallet</span>
           </div>
@@ -789,6 +784,44 @@
           </div>
         </div>
         <button type="submit" class="btn btn-primary btn-sm btn-block">+ Tambah Preset</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Atur Headline Beranda -->
+  <div id="headline-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Atur Tampilan Headline</h3>
+        <button type="button" class="icon-btn-xs" data-close-modal="headline-modal" aria-label="Tutup">✕</button>
+      </div>
+      <p class="card-sub" style="margin-bottom:12px;">
+        Pilih angka utama dan 3 pintasan yang paling sering kamu cek di bagian atas Beranda.
+      </p>
+      <form id="headline-form" class="form-stack">
+        <div class="field">
+          <label for="headline-main">Headline Utama (Angka Besar)</label>
+          <select id="headline-main" required></select>
+        </div>
+        <div class="field">
+          <label for="headline-slot-0">Slot 1 (Kiri)</label>
+          <select id="headline-slot-0" required></select>
+        </div>
+        <div class="field">
+          <label for="headline-slot-1">Slot 2 (Tengah)</label>
+          <select id="headline-slot-1" required></select>
+        </div>
+        <div class="field">
+          <label for="headline-slot-2">Slot 3 (Kanan)</label>
+          <select id="headline-slot-2" required></select>
+        </div>
+        <div class="modal-actions" style="justify-content:space-between;">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="reset-headline-config">Reset Default</button>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-sm" data-close-modal="headline-modal">Batal</button>
+            <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+          </div>
+        </div>
       </form>
     </div>
   </div>

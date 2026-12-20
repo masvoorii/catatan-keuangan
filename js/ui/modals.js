@@ -7,7 +7,14 @@ import {
   formatAssetQty,
   getSuggestedPeriodLabel,
 } from '../utils.js';
-import { state, getCurrentData, getAccountLabel } from '../state.js';
+import {
+  state,
+  getCurrentData,
+  getAccountLabel,
+  HEADLINE_GLOBAL_METRICS,
+  getEffectiveHeadlineConfig,
+  formatWalletHeadlineLabel,
+} from '../state.js';
 import { populateAccountSelect, populateCategorySelect } from './dashboard.js';
 import { getSupportedAssetOptionsHtml } from './assets.js';
 
@@ -381,6 +388,43 @@ export function renderPresetModalList() {
       </div>
     `;
   }).join('');
+}
+
+export function openHeadlineModal(focusSlot = null) {
+  const data = getCurrentData();
+  if (!data) return;
+
+  const walletOpts = Object.values(data.accounts || {})
+    .map((acc) => `<option value="wallet:${escapeHtml(acc.id)}">${escapeHtml(formatWalletHeadlineLabel(acc.name))} (${formatRupiah(acc.balance)})</option>`)
+    .join('');
+  const globalOpts = HEADLINE_GLOBAL_METRICS
+    .map((m) => `<option value="${escapeHtml(m.key)}">${escapeHtml(m.optionLabel)}</option>`)
+    .join('');
+  const optionsHtml = `
+    <optgroup label="Wallet">${walletOpts}</optgroup>
+    <optgroup label="Ringkasan">${globalOpts}</optgroup>
+  `;
+
+  const current = getEffectiveHeadlineConfig(data);
+  const mainSel = document.getElementById('headline-main');
+  if (mainSel) {
+    mainSel.innerHTML = optionsHtml;
+    mainSel.value = current.main;
+  }
+  [0, 1, 2].forEach((idx) => {
+    const sel = document.getElementById(`headline-slot-${idx}`);
+    if (!sel) return;
+    sel.innerHTML = optionsHtml;
+    sel.value = current.slots[idx];
+  });
+
+  showModal('headline-modal');
+  const focusId = focusSlot === 'main'
+    ? 'headline-main'
+    : (focusSlot === '0' || focusSlot === '1' || focusSlot === '2')
+    ? `headline-slot-${focusSlot}`
+    : null;
+  if (focusId) setTimeout(() => document.getElementById(focusId)?.focus(), 40);
 }
 
 export function openSettingsModal() {

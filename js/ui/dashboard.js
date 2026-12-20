@@ -19,6 +19,8 @@ import {
   getAccountLabel,
   hasCashWallet,
   computeFinancialSummary,
+  getEffectiveHeadlineConfig,
+  resolveHeadlineMetric,
 } from '../state.js';
 
 export function populateAccountSelect(selectEl, {
@@ -286,15 +288,32 @@ export function renderHeaderAndSummary() {
     subtitleEl.textContent = `${profile.name} • ${data.periodLabel} • ${summary.walletCount} Wallet${envTxt}`;
   }
 
-  // Hero Card Net Worth
+  // Hero Card (customizable headline + 3 shortcut slots)
+  const headlineCfg = getEffectiveHeadlineConfig(data);
+  const mainMetric = resolveHeadlineMetric(data, summary, headlineCfg.main);
+  const mainLabelEl = document.getElementById('hero-main-label');
+  if (mainLabelEl) mainLabelEl.textContent = mainMetric.label;
   const netWorthEl = document.getElementById('hero-net-worth');
-  if (netWorthEl) netWorthEl.textContent = formatRupiah(summary.netWorth);
-  const liquidEl = document.getElementById('hero-liquid');
-  if (liquidEl) liquidEl.textContent = formatRupiah(summary.totalAccounts);
-  const envHeroEl = document.getElementById('hero-envelopes');
-  if (envHeroEl) envHeroEl.textContent = formatRupiah(summary.totalEnvelopes + summary.rolloverBalance);
-  const assetHeroEl = document.getElementById('hero-assets');
-  if (assetHeroEl) assetHeroEl.textContent = formatRupiah(summary.totalAssetsValue);
+  if (netWorthEl) netWorthEl.textContent = formatRupiah(mainMetric.value);
+
+  const slotsGrid = document.getElementById('hero-slots-grid');
+  if (slotsGrid) {
+    slotsGrid.innerHTML = headlineCfg.slots.map((slotKey, idx) => {
+      const m = resolveHeadlineMetric(data, summary, slotKey);
+      const dot = m.dotColor
+        ? `<span class="hero-slot-dot" style="background:${escapeHtml(m.dotColor)}"></span>`
+        : '';
+      return `
+        <button type="button" class="hero-slot-btn" data-action="open-headline-config" data-headline-slot="${idx}" title="Klik untuk ubah slot ${idx + 1}">
+          <span class="hero-slot-head">
+            <span class="hero-mini-label">${dot}${escapeHtml(m.label)}</span>
+            <span class="hero-slot-edit" aria-hidden="true">✎</span>
+          </span>
+          <span class="hero-mini-val num">${formatRupiah(m.value)}</span>
+        </button>
+      `;
+    }).join('');
+  }
 
   const cyclePill = document.getElementById('hero-cycle-pill');
   if (cyclePill) {
@@ -303,10 +322,25 @@ export function renderHeaderAndSummary() {
   }
 
   // 4 KPI Cards universal
+  const heroKeys = new Set([headlineCfg.main, ...headlineCfg.slots]);
+  const kpiCashLabel = document.getElementById('stat-liquid-label');
   const kpiCash = document.getElementById('stat-liquid-total');
-  if (kpiCash) kpiCash.textContent = formatRupiah(summary.totalLiquid);
   const kpiCashSub = document.getElementById('stat-liquid-sub');
-  if (kpiCashSub) kpiCashSub.textContent = `${summary.walletCount} wallet • ${summary.txCount} catatan`;
+  if (heroKeys.has('total_liquid') && !heroKeys.has('assets_value') && data.envelopes?.length && (data.assets || []).length > 0) {
+    if (kpiCashLabel) kpiCashLabel.textContent = 'Aset Valas & Emas';
+    if (kpiCash) kpiCash.textContent = formatRupiah(summary.totalAssetsValue);
+    if (kpiCashSub) kpiCashSub.textContent = summary.totalAssetsCost > 0
+      ? `P&L: ${formatSignedRupiah(summary.totalAssetsPnl)}`
+      : `${(data.assets || []).length} aset tercatat`;
+  } else if (heroKeys.has('total_liquid') && !heroKeys.has('total_accounts')) {
+    if (kpiCashLabel) kpiCashLabel.textContent = 'Total Saldo Wallet';
+    if (kpiCash) kpiCash.textContent = formatRupiah(summary.totalAccounts);
+    if (kpiCashSub) kpiCashSub.textContent = `${summary.walletCount} wallet • ${summary.txCount} catatan`;
+  } else {
+    if (kpiCashLabel) kpiCashLabel.textContent = 'Total Dana Cair';
+    if (kpiCash) kpiCash.textContent = formatRupiah(summary.totalLiquid);
+    if (kpiCashSub) kpiCashSub.textContent = `${summary.walletCount} wallet • ${summary.txCount} catatan`;
+  }
 
   const kpiIn = document.getElementById('stat-income-total');
   if (kpiIn) kpiIn.textContent = formatRupiah(summary.totalIncome);

@@ -2,6 +2,7 @@
 import {
   STORAGE_PREFIX,
   WALLET_COLORS,
+  getWalletColorHex,
   getAssetSpec,
   inferCategory,
 } from './config.js';
@@ -98,6 +99,7 @@ export function getBlankCanvasState(initialBalance = 0, periodLabel = '', includ
       preventNegative: true,
       cycleStartDay: 1,
       monthlyBudget: 0,
+      headline: null,
     },
   };
 }
@@ -246,10 +248,22 @@ export function normalizeProfile(raw, uid, fallbackName = 'User') {
     : [];
 
   const rawSettings = rawData.settings && typeof rawData.settings === 'object' ? rawData.settings : {};
+  const rawHeadline = rawSettings.headline && typeof rawSettings.headline === 'object'
+    ? rawSettings.headline
+    : null;
+  const headline = rawHeadline
+    ? {
+        main: typeof rawHeadline.main === 'string' && rawHeadline.main.trim() ? rawHeadline.main.trim() : 'net_worth',
+        slots: Array.isArray(rawHeadline.slots) && rawHeadline.slots.length === 3
+          ? rawHeadline.slots.map((s) => (typeof s === 'string' ? s.trim() : ''))
+          : null,
+      }
+    : null;
   const settings = {
     preventNegative: rawSettings.preventNegative !== false,
     cycleStartDay: Math.max(1, Math.min(28, Math.round(Number(rawSettings.cycleStartDay) || 1))),
     monthlyBudget: Math.max(0, Math.round(Number(rawSettings.monthlyBudget) || 0)),
+    headline,
   };
 
   return {
@@ -1069,4 +1083,114 @@ export function computeFinancialSummary(data, ratesState) {
     walletCount: walletList.length,
     txCount: (data.transactions || []).length,
   };
+}
+
+// --- Kustomisasi Headline Beranda ---
+
+export const HEADLINE_GLOBAL_METRICS = [
+  { key: 'total_liquid', label: 'Total Saat Ini', optionLabel: 'Total Saat Ini (Dana Cair: Wallet + Amplop + Rollover)' },
+  { key: 'net_worth', label: 'Total Kekayaan Bersih', optionLabel: 'Total Kekayaan Bersih (Dana Cair + Valas & Emas)' },
+  { key: 'total_accounts', label: 'Total Saldo Wallet', optionLabel: 'Total Saldo Wallet (Semua Wallet)' },
+  { key: 'envelopes_rollover', label: 'Amplop & Rollover', optionLabel: 'Amplop & Rollover' },
+  { key: 'active_envelope', label: 'Amplop Aktif', optionLabel: 'Amplop Minggu Aktif' },
+  { key: 'rollover', label: 'Saldo Rollover', optionLabel: 'Saldo Rollover' },
+  { key: 'assets_value', label: 'Valas & Emas', optionLabel: 'Portofolio Valas & Emas' },
+  { key: 'income', label: 'Masuk Periode Ini', optionLabel: 'Pemasukan Periode Ini' },
+  { key: 'expense', label: 'Keluar Periode Ini', optionLabel: 'Pengeluaran Periode Ini' },
+];
+
+export function formatWalletHeadlineLabel(name) {
+  const trimmed = String(name || '').trim() || 'Wallet';
+  return /^saldo\b/i.test(trimmed) ? trimmed : `Saldo ${trimmed}`;
+}
+
+function findPreferredWallet(accounts, kind, excludeId = '') {
+  const wallets = Object.values(accounts || {}).filter((w) => w && w.id !== excludeId);
+  const matchers = kind === 'blu'
+    ? [
+        (w) => w.name.trim().toLowerCase() === 'blu' || w.id.toLowerCase() === 'blu',
+        (w) => /blu\s*account/i.test(w.name) || /bluaccount/i.test(w.id),
+        (w) => /\bblu\b/i.test(w.name) && !/valas/i.test(w.name),
+        (w) => /blu/i.test(w.name) && !/valas/i.test(w.name),
+        (w) => /blu/i.test(w.name) || /blu/i.test(w.id),
+      ]
+    : kind === 'gopay'
+    ? [
+        (w) => /^go-?pay$/i.test(w.name.trim()) || /^go-?pay$/i.test(w.id),
+        (w) => /go-?pay/i.test(w.name) || /go-?pay/i.test(w.id),
+      ]
+    : [];
+  for (const fn of matchers) {
+    const found = wallets.find(fn);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function getDefaultHeadlineConfig(data) {
+  const wallets = Object.values(data?.accounts || {});
+  const bluWallet = findPreferredWallet(data?.accounts, 'blu') || wallets[0] || null;
+  const gopayWallet = findPreferredWallet(data?.accounts, 'gopay', bluWallet?.id || '')
+    || wallets.find((w) => w.id !== bluWallet?.id)
+    || null;
+  const slot0 = 'total_liquid';
+  const slot1 = bluWallet ? `wallet:${bluWallet.id}` : 'total_accounts';
+  const slot2 = gopayWallet
+    ? `wallet:${gopayWallet.id}`
+    : (data?.envelopes?.length ? 'envelopes_rollover' : 'assets_value');
+  return { main: 'net_worth', slots: [slot0, slot1, slot2] };
+}
+
+function isValidHeadlineKey(data, key) {
+  if (!key || typeof key !== 'string') return false;
+  if (HEADLINE_GLOBAL_METRICS.some((m) => m.key === key)) return true;
+  if (key.startsWith('wallet:')) return Boolean(data?.accounts?.[key.slice(7)]);
+  return false;
+}
+
+export function getEffectiveHeadlineConfig(data) {
+  const defaults = getDefaultHeadlineConfig(data);
+  const saved = data?.settings?.headline;
+  const main = isValidHeadlineKey(data, saved?.main) ? saved.main : defaults.main;
+  const slots = [0, 1, 2].map((i) => (
+    isValidHeadlineKey(data, saved?.slots?.[i]) ? saved.slots[i] : defaults.slots[i]
+  ));
+  return { main, slots };
+}
+
+export function resolveHeadlineMetric(data, summary, key) {
+  if (key?.startsWith('wallet:')) {
+    const acc = data?.accounts?.[key.slice(7)];
+    if (acc) {
+      return {
+        key,
+        label: formatWalletHeadlineLabel(acc.name),
+        value: acc.balance || 0,
+        dotColor: getWalletColorHex(acc.color),
+      };
+    }
+  }
+  const activeEnv = data?.envelopes?.[data.activeEnvelopeIndex] || data?.envelopes?.[0] || null;
+  switch (key) {
+    case 'net_worth':
+      return { key, label: 'Total Kekayaan Bersih', value: summary.netWorth, dotColor: '' };
+    case 'total_liquid':
+      return { key, label: 'Total Saat Ini', value: summary.totalLiquid, dotColor: '' };
+    case 'total_accounts':
+      return { key, label: 'Total Saldo Wallet', value: summary.totalAccounts, dotColor: '' };
+    case 'envelopes_rollover':
+      return { key, label: 'Amplop & Rollover', value: summary.totalEnvelopes + summary.rolloverBalance, dotColor: '' };
+    case 'active_envelope':
+      return { key, label: activeEnv ? `Amplop ${activeEnv.name}` : 'Amplop Aktif', value: activeEnv ? activeEnv.balance : 0, dotColor: '' };
+    case 'rollover':
+      return { key, label: 'Saldo Rollover', value: summary.rolloverBalance, dotColor: '' };
+    case 'assets_value':
+      return { key, label: 'Valas & Emas', value: summary.totalAssetsValue, dotColor: '' };
+    case 'income':
+      return { key, label: 'Masuk Periode Ini', value: summary.totalIncome, dotColor: '' };
+    case 'expense':
+      return { key, label: 'Keluar Periode Ini', value: summary.totalExpense, dotColor: '' };
+    default:
+      return { key: 'total_liquid', label: 'Total Saat Ini', value: summary.totalLiquid, dotColor: '' };
+  }
 }

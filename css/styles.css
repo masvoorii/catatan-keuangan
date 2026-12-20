@@ -337,6 +337,13 @@ html.dark .hero-card {
   margin-top: 2px;
 }
 
+.hero-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .hero-pill {
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.24);
@@ -347,23 +354,135 @@ html.dark .hero-card {
   backdrop-filter: blur(6px);
 }
 
+.hero-edit-btn {
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s, transform 0.15s;
+  white-space: nowrap;
+}
+
+.hero-edit-btn:hover,
+.hero-edit-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.34);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.hero-main-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.hero-main-btn:hover,
+.hero-main-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.10);
+  outline: none;
+}
+
+.hero-main-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .hero-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   padding-top: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+.hero-slot-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px dashed rgba(255, 255, 255, 0.32);
+  border-radius: 14px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+  min-width: 0;
+}
+
+.hero-slot-btn:hover,
+.hero-slot-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.22);
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.6);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.hero-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
 .hero-mini-label {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  opacity: 0.88;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-slot-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.65);
+}
+
+.hero-slot-edit {
   font-size: 0.68rem;
-  opacity: 0.8;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.hero-slot-btn:hover .hero-slot-edit,
+.hero-main-btn:hover .hero-slot-edit {
+  opacity: 1;
 }
 
 .hero-mini-val {
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: clamp(0.8rem, 3.1vw, 0.98rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .hero-slot-btn {
+    padding: 8px 9px;
+  }
 }
 
 /* --- KPI Grid --- */
