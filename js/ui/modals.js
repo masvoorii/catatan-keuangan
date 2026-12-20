@@ -11,7 +11,9 @@ import {
   state,
   getCurrentData,
   getAccountLabel,
+  computeFinancialSummary,
   HEADLINE_GLOBAL_METRICS,
+  getHeadlineWalletGroups,
   getEffectiveHeadlineConfig,
   formatWalletHeadlineLabel,
 } from '../state.js';
@@ -394,6 +396,13 @@ export function openHeadlineModal(focusSlot = null) {
   const data = getCurrentData();
   if (!data) return;
 
+  const summary = computeFinancialSummary(data, state.rates);
+  const groups = getHeadlineWalletGroups(data, summary);
+  const groupOptsHtml = groups.length
+    ? `<optgroup label="Gabungan Wallet">${groups
+        .map((g) => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.optionLabel)} (${formatRupiah(g.value)})</option>`)
+        .join('')}</optgroup>`
+    : '';
   const walletOpts = Object.values(data.accounts || {})
     .map((acc) => `<option value="wallet:${escapeHtml(acc.id)}">${escapeHtml(formatWalletHeadlineLabel(acc.name))} (${formatRupiah(acc.balance)})</option>`)
     .join('');
@@ -401,6 +410,7 @@ export function openHeadlineModal(focusSlot = null) {
     .map((m) => `<option value="${escapeHtml(m.key)}">${escapeHtml(m.optionLabel)}</option>`)
     .join('');
   const optionsHtml = `
+    ${groupOptsHtml}
     <optgroup label="Wallet">${walletOpts}</optgroup>
     <optgroup label="Ringkasan">${globalOpts}</optgroup>
   `;
